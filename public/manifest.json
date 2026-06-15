@@ -1,0 +1,20 @@
+{
+  "name": "All Optics",
+  "short_name": "All Optics",
+  "description": "إدارة الزبائن والمخزون والبيع والتقارير",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#1976d2",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

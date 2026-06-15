@@ -1,0 +1,16 @@
+{
+  "name": "all-optics-web-51",
+  "private": true,
+  "version": "51.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "check": "node --check src/main.js && node --check src/App.js && node --check src/data/store.js && node --check src/firebaseSmartSync.js && node --check src/config/branding.js && node --check tools/apply-branding.mjs",
+    "apply-branding": "node tools/apply-branding.mjs"
+  },
+  "devDependencies": {
+    "vite": "^5.4.21"
+  }
+}
