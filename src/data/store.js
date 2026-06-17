@@ -82,6 +82,8 @@ export function defaultSettings() {
     layoutMode: 'mobile',
     compactView: false,
     calculatorMode: 'basic',
+    desktopNavCollapsed: false,
+    zoomLevel: 1,
   };
 }
 

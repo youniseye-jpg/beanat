@@ -647,3 +647,148 @@ body.desktop-mode .content:has(.cashier-screen) {
   text-align: left;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
+
+
+/* FINAL_WNZ_WINDOWS_POS_V2 */
+body.desktop-mode .phone-shell:has(.final-windows-pos) {
+  width: min(100% - 70px, 1560px) !important;
+  max-width: 1560px !important;
+  padding: 8px max(22px, env(safe-area-inset-right)) 72px max(22px, env(safe-area-inset-left)) !important;
+}
+body.desktop-mode.desktop-nav-collapsed .phone-shell:has(.final-windows-pos) {
+  width: min(100% - 30px, 1600px) !important;
+  padding-left: max(12px, env(safe-area-inset-left)) !important;
+}
+body.desktop-mode .content:has(.final-windows-pos) { max-width: 1540px !important; }
+.final-windows-pos {
+  height: calc(100vh - 138px) !important;
+  min-height: 560px !important;
+  display: grid !important;
+  grid-template-rows: auto 1fr !important;
+  gap: 10px !important;
+  overflow: hidden !important;
+}
+.final-pos-top { grid-template-columns: 210px minmax(420px, 1fr) 210px !important; gap: 10px !important; }
+.final-pos-grid {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(520px, 1.34fr) minmax(260px, .58fr) minmax(420px, .9fr);
+  grid-template-areas: "payment actions cart";
+  gap: 10px;
+}
+.final-payment-panel,
+.final-action-panel,
+.final-cart-panel {
+  min-height: 0;
+  background: var(--card);
+  border: 1px solid var(--stroke);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  padding: 14px;
+  overflow: hidden;
+}
+.final-payment-panel {
+  grid-area: payment;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  overflow: auto;
+}
+.final-payment-panel h2,
+.final-action-panel h2,
+.final-cart-panel h2 { margin: 0; font-size: 23px; }
+.final-action-panel {
+  grid-area: actions;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  gap: 10px;
+}
+.final-action-summary {
+  min-height: 0;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  overflow: auto;
+}
+.final-action-summary div {
+  border-radius: 16px;
+  padding: 10px 11px;
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+  border: 1px solid var(--stroke);
+  display: grid;
+  gap: 3px;
+}
+.final-action-summary span { color: var(--soft); font-size: 13px; }
+.final-action-summary b { color: var(--primary); font-size: 21px; }
+.final-action-summary .danger-line b { color: var(--danger); }
+.final-main-buttons { display: grid; gap: 10px; }
+.final-main-buttons button { min-height: 66px; border-radius: 18px; font-size: 20px; font-weight: 900; }
+.final-complete-btn { background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 70%, #111 30%)) !important; }
+.final-print-btn { background: linear-gradient(135deg, #0f766e, #115e59) !important; }
+.final-action-note { margin: 0; color: var(--soft); font-size: 13px; line-height: 1.45; }
+.final-cart-panel { grid-area: cart; display: grid; grid-template-rows: auto 1fr; gap: 10px; }
+.final-cart-scroll { min-height: 0; overflow: auto; border: 1px solid var(--stroke); border-radius: 18px; }
+.final-cart-panel .cashier-table { font-size: 14px; }
+.final-cart-panel .cashier-table th,
+.final-cart-panel .cashier-table td { padding: 8px 7px; }
+body.desktop-mode .desktop-nav-toggle {
+  position: fixed;
+  top: 128px;
+  left: 110px;
+  z-index: 80;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  border: 1px solid var(--stroke);
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+}
+body.desktop-mode.desktop-nav-collapsed .desktop-nav-toggle { left: 18px; }
+body.desktop-mode .bottom-nav { transition: transform .22s ease, opacity .22s ease; }
+body.desktop-mode.desktop-nav-collapsed .bottom-nav {
+  transform: translateX(calc(-100% - 26px)) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body.desktop-mode.desktop-nav-collapsed .phone-shell { padding-left: 28px !important; }
+body.desktop-mode .zoom-toolbar {
+  position: fixed;
+  left: 18px;
+  bottom: 22px;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  border: 1px solid var(--stroke);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+}
+body.desktop-mode .zoom-btn {
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 14px;
+  font-size: 18px;
+  font-weight: 900;
+}
+body.desktop-mode .zoom-indicator { min-width: 66px; }
+@media (max-width: 1100px) {
+  .final-windows-pos { height: auto !important; overflow: visible !important; }
+  .final-pos-grid,
+  .final-pos-top {
+    grid-template-columns: 1fr !important;
+    grid-template-areas: "payment" "actions" "cart" !important;
+  }
+  .final-payment-panel,
+  .final-action-panel,
+  .final-cart-panel,
+  .final-cart-scroll { overflow: visible !important; }
+}
+/* END_FINAL_WNZ_WINDOWS_POS_V2 */

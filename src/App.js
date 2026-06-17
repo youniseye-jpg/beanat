@@ -127,13 +127,16 @@ export class AllOpticsApp {
 
   applySettings() {
     this.settings.direction = dirForLanguage(this.settings.language);
+    const zoomLevel = Number(this.settings.zoomLevel || 1);
     document.documentElement.lang = this.settings.language;
     document.documentElement.dir = this.settings.direction;
     document.documentElement.style.setProperty('--primary', this.settings.primaryColor || '#1976d2');
+    document.body.style.zoom = String(zoomLevel);
     document.body.classList.toggle('dark', this.settings.theme === 'dark');
     document.body.classList.toggle('big-text', Boolean(this.settings.bigText));
     document.body.classList.toggle('compact-view', Boolean(this.settings.compactView));
     document.body.classList.toggle('desktop-mode', this.settings.layoutMode === 'desktop');
+    document.body.classList.toggle('desktop-nav-collapsed', Boolean(this.settings.desktopNavCollapsed));
   }
 
   persist(push = true, collectionName = null, item = null) {
@@ -198,12 +201,14 @@ export class AllOpticsApp {
           <div class="header-actions"><button class="mode-toggle" data-action="toggle-layout-mode" title="${this.t('layout_toggle')}">${this.settings.layoutMode === 'desktop' ? '📱' : '💻'}</button><span class="sync-pill ${this.syncStatus.connected ? 'on' : ''}">${this.syncStatus.connected ? '●' : '○'}</span></div>
         </header>
         <main class="content" id="content">${this.renderScreen()}</main>
+        ${this.settings.layoutMode === 'desktop' ? `<button class="desktop-nav-toggle" data-action="toggle-desktop-nav" title="إخفاء / إظهار الشريط الجانبي">${this.settings.desktopNavCollapsed ? '☰' : '✕'}</button>` : ''}
         <nav class="bottom-nav">
           ${this.navButton('home', '⌂', 'home')}
           ${this.navButton('records', '👥', 'records')}
           ${this.navButton('pos', '🧾', 'sale')}
           ${this.navButton('more', '☰', 'more')}
         </nav>
+        ${this.settings.layoutMode === 'desktop' ? `<div class="zoom-toolbar"><button type="button" class="zoom-btn" data-action="zoom-out" title="تصغير">−</button><button type="button" class="zoom-btn zoom-indicator" data-action="zoom-reset" title="إعادة الحجم">${Math.round(Number(this.settings.zoomLevel || 1) * 100)}%</button><button type="button" class="zoom-btn" data-action="zoom-in" title="تكبير">+</button></div>` : ''}
         ${this.message ? `<div class="toast">${this.escape(this.message)}</div>` : ''}
         ${this.renderConfirmDialog()}
       </div>
@@ -450,43 +455,52 @@ export class AllOpticsApp {
   }
 
   renderPosDesktop() {
-    const products = this.state.inventory;
     const subtotal = this.cartSubtotal();
+    const cartLineCount = this.cart.length;
+    const cartUnits = this.cart.reduce((sum, item) => sum + Math.abs(Number(item.quantity || 0)), 0);
     return `
-      <section class="pos-kiosk" dir="${this.settings.direction}">
-        <div class="pos-kiosk-top">
+      <section class="pos-kiosk final-windows-pos" dir="${this.settings.direction}">
+        <div class="pos-kiosk-top final-pos-top">
           <div class="pos-kiosk-title"><b>🧾 ${this.t('cashier_mode')}</b><span>${this.t('cashier_scan_hint')}</span></div>
           <input class="cashier-barcode" id="cashierBarcode" placeholder="${this.t('barcode_or_name')}" autocomplete="off" inputmode="text" />
           <div class="scan-status">${this.t('auto_add_enabled')}</div>
         </div>
-        <div class="pos-kiosk-grid">
-          <div class="pos-kiosk-cart">
-            <div class="panel-head"><h2>🛒 ${this.t('sale_return_cart')}</h2><button class="mini-btn danger" data-action="clear-cart">🧹 ${this.t('empty_cart')}</button></div>
-            <div class="cart-table-wrap">${this.cart.length ? this.renderCartTable() : `<div class="empty">${this.t('empty_cart')}</div>`}</div>
-          </div>
-          <div class="pos-kiosk-products">
-            <h2>📦 ${this.t('quick_products')}</h2>
-            <div class="product-search-hint">${this.t('click_product_add')}</div>
-            <div class="pos-products-list kiosk-products">
-              ${products.slice(0, 30).map((prod) => `<button class="product-tile" data-add-product="${prod.id}"><b>${this.escape(prod.name)}</b><span>${money(prod.sellPrice)}</span><small>${this.t('quantity')}: ${this.displayQuantity(prod)}</small><small>${this.escape(prod.barcode || '-')}</small></button>`).join('') || this.empty(this.t('no_inventory'))}
-            </div>
-          </div>
-          <form id="completeSaleForm" class="pos-kiosk-payment">
-            <h2>💵 ${this.t('payment_invoice')}</h2>
+
+        <div class="final-pos-grid">
+          <form id="completeSaleForm" class="final-payment-panel">
+            <div class="panel-head"><h2>💵 ${this.t('payment_invoice')}</h2></div>
             ${this.renderCustomerSaleFields()}
             <button type="button" class="primary small-wide" data-action="toggle-customer-details">▼ ${this.t('show_customer_details')}</button>
-            <div class="two-grid compact"><input name="percentDiscount" data-pos-live type="number" step="0.01" placeholder="${this.t('percent_discount')}" /><input name="amountDiscount" data-pos-live type="number" step="0.01" placeholder="${this.t('amount_discount')}" /></div>
+            <div class="two-grid compact">
+              <input name="percentDiscount" data-pos-live type="number" step="0.01" placeholder="${this.t('percent_discount')}" />
+              <input name="amountDiscount" data-pos-live type="number" step="0.01" placeholder="${this.t('amount_discount')}" />
+            </div>
             <input name="paid" data-pos-live type="number" step="0.01" placeholder="${this.t('partial_payment')}" />
             <textarea name="note" placeholder="${this.t('notes')}" rows="2"></textarea>
-            <div class="cashier-totals compact-totals">
+          </form>
+
+          <div class="final-action-panel">
+            <h2>⚡ إتمام العملية</h2>
+            <div class="final-action-summary">
+              <div><span>${this.t('items')}</span><b>${cartLineCount}</b></div>
+              <div><span>${this.t('quantity')}</span><b>${cartUnits}</b></div>
               <div><span>${this.t('subtotal_before_discount')}</span><b data-pos-subtotal>${money(subtotal)}</b></div>
               <div><span>${this.t('discount')}</span><b data-pos-discount>0</b></div>
               <div class="primary-line"><span>${this.t('total_after_discount')}</span><b data-pos-total>${money(subtotal)}</b></div>
               <div><span>${this.t('paid')}</span><b data-pos-paid>0</b></div>
               <div class="danger-line"><span>${this.t('remaining')}</span><b data-pos-remaining>${money(subtotal)}</b></div>
             </div>
-            <div class="actions two compact-actions"><button class="primary" type="submit">💵 ${this.t('complete_sale')}</button><button type="button" class="primary" data-action="print-current-invoice">🖨️ ${this.t('print')}</button></div>
-          </form>
+            <div class="final-main-buttons">
+              <button class="primary final-complete-btn" type="submit" form="completeSaleForm">💵 ${this.t('complete_sale')}</button>
+              <button type="button" class="primary final-print-btn" data-action="print-current-invoice">🖨️ ${this.t('print')}</button>
+            </div>
+            <p class="final-action-note">تم إلغاء المنتجات السريعة من وضع ويندوز، وهذه اللوحة ثابتة وسريعة للكاشير.</p>
+          </div>
+
+          <div class="final-cart-panel">
+            <div class="panel-head"><h2>🛒 ${this.t('sale_return_cart')}</h2><button class="mini-btn danger" data-action="clear-cart">🧹 ${this.t('empty_cart')}</button></div>
+            <div class="final-cart-scroll">${this.cart.length ? this.renderCartTable() : `<div class="empty">${this.t('empty_cart')}</div>`}</div>
+          </div>
         </div>
       </section>
     `;
@@ -929,6 +943,24 @@ export class AllOpticsApp {
     this.render();
   }
 
+  toggleDesktopNav() {
+    this.settings.desktopNavCollapsed = !this.settings.desktopNavCollapsed;
+    this.persist(false);
+    this.render();
+  }
+
+  adjustZoom(delta) {
+    const current = Number(this.settings.zoomLevel || 1);
+    this.setZoomLevel(current + delta);
+  }
+
+  setZoomLevel(level) {
+    const normalized = Math.min(1.4, Math.max(0.8, Math.round(Number(level || 1) * 10) / 10));
+    this.settings.zoomLevel = normalized;
+    this.persist(false);
+    this.render();
+  }
+
   scheduleRenderPreservingFocus() {
     const active = document.activeElement;
     const marker = this.focusMarker(active);
@@ -1034,6 +1066,10 @@ export class AllOpticsApp {
     if (d.action === 'add-barcode-return') return this.addCartByBarcode(this.root.querySelector('#cashierBarcode, #barcodeQuick')?.value || '', 1, true);
     if (d.action === 'print-current-invoice') return this.printCurrentInvoice();
     if (d.action === 'toggle-customer-details') { this.customerDetailsOpen = !this.customerDetailsOpen; return this.render(); }
+    if (d.action === 'toggle-desktop-nav') return this.toggleDesktopNav();
+    if (d.action === 'zoom-in') return this.adjustZoom(0.1);
+    if (d.action === 'zoom-out') return this.adjustZoom(-0.1);
+    if (d.action === 'zoom-reset') return this.setZoomLevel(1);
     if (d.reportManager) return this.openReportManager(d.reportManager);
     if (d.resetReport) return this.askResetReport(d.resetReport);
     if (d.confirmYes) return this.runConfirmDialog(true);
