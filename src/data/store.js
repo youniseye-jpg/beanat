@@ -38,7 +38,7 @@ export function nowString() {
 
 export function emptyState() {
   return {
-    version: 51,
+    version: 52,
     customers: [],
     inventory: [],
     debts: [],
@@ -56,6 +56,7 @@ export function emptyState() {
     lastSyncAt: '',
     calculatorHistory: [],
     pendingSync: [],
+    pendingDeletes: [],
   };
 }
 
@@ -131,6 +132,7 @@ export function normalizeState(state) {
   if (!Array.isArray(merged.quickShortcuts)) merged.quickShortcuts = base.quickShortcuts;
   if (!Array.isArray(merged.calculatorHistory)) merged.calculatorHistory = [];
   if (!Array.isArray(merged.pendingSync)) merged.pendingSync = [];
+  if (!Array.isArray(merged.pendingDeletes)) merged.pendingDeletes = [];
   return merged;
 }
 

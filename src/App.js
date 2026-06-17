@@ -21,10 +21,10 @@ import { FirebaseSmartSync, hasFirebaseConfig, getFirebaseConfigStatus } from '.
 import { BRANDING } from './config/branding.js';
 
 const managerIcons = {
-  customers: '👥', inventory: '📦', debts: '💰', maintenance: '🛠️', suppliers: '🚚', invoices: '📑', expenses: '💸', returns: '↩️', stockMovements: '🔁', trash: '🗑️',
+  customers: '👥', inventory: '📦', debts: '💰', maintenance: '🛠️', suppliers: '🚚', invoices: '📑', returns: '↩️', stockMovements: '🔁', purchases: '🛒', expenses: '💸', dailyClosings: '📆', notes: '📝', trash: '🗑️',
 };
 const managerColors = {
-  customers: '#1976d2', inventory: '#009688', debts: '#b73640', maintenance: '#ef6c00', suppliers: '#54606e', invoices: '#3f51b5', expenses: '#d84315', returns: '#795548', stockMovements: '#006064', trash: '#795548',
+  customers: '#1976d2', inventory: '#009688', debts: '#b73640', maintenance: '#ef6c00', suppliers: '#54606e', invoices: '#3f51b5', returns: '#795548', stockMovements: '#006064', purchases: '#6d4c41', expenses: '#d84315', dailyClosings: '#5e35b1', notes: '#7e57c2', trash: '#795548',
 };
 
 export class AllOpticsApp {
@@ -75,8 +75,32 @@ export class AllOpticsApp {
     this.root.addEventListener('pointerup', () => this.cancelLongPress());
     this.root.addEventListener('pointercancel', () => this.cancelLongPress());
     this.root.addEventListener('pointerleave', () => this.cancelLongPress());
-    window.addEventListener('online', () => { this.flushPendingSync(); this.syncAppSettings(); });
+    window.addEventListener('online', () => { this.flushPendingDeletes(); this.flushPendingSync(); this.syncAppSettings(); });
     this.render();
+    this.restoreManagerSession();
+  }
+
+  async restoreManagerSession() {
+    if (!this.settings.managerMode) return;
+
+    try {
+      const user = await this.smartSync.restoreSession();
+      if (!user) return;
+
+      const activeCollections = Array.isArray(this.settings.activeSyncCollections) && this.settings.activeSyncCollections.length
+        ? this.settings.activeSyncCollections
+        : [...collections];
+
+      this.settings.managerMode = true;
+      this.settings.activeSyncCollections = activeCollections;
+      this.smartSync.startAllCollections(activeCollections);
+      this.persist(false);
+      await this.flushPendingDeletes();
+      await this.flushPendingSync();
+      this.render();
+    } catch (err) {
+      this.toast(err.message || 'تعذر استرجاع وضع المدير');
+    }
   }
 
   t(key) { return tr(this.settings.language, key); }
@@ -487,8 +511,7 @@ export class AllOpticsApp {
   }
 
   renderGeneralManagement() {
-    const kinds = ['customers', 'inventory', 'debts', 'maintenance', 'invoices', 'expenses', 'returns', 'stockMovements', 'trash'];
-    return kinds.map((kind) => this.managerCard(kind)).join('');
+    return collections.map((kind) => this.managerCard(kind)).join('');
   }
 
   renderManagerHome() {
@@ -962,6 +985,9 @@ export class AllOpticsApp {
     if (d.deleteCustomer) return this.deleteItem('customers', d.deleteCustomer);
     if (d.deleteInventory) return this.deleteItem('inventory', d.deleteInventory);
     if (d.deleteNote) return this.deleteItem('notes', d.deleteNote);
+    if (d.deleteItem && d.deleteCollection) return this.deleteItem(d.deleteCollection, d.deleteItem);
+    if (d.restoreTrash) return this.restoreTrashItem(d.restoreTrash);
+    if (d.deleteTrashPermanent) return this.deleteTrashPermanently(d.deleteTrashPermanent);
     if (d.searchOpen) return this.openSearchResult(d.searchOpen, d.searchId || '');
     if (d.closeView) { this.closeView = d.closeView; return this.render(); }
     if (d.removeCart !== undefined) { this.cart.splice(Number(d.removeCart), 1); return this.render(); }
@@ -1177,6 +1203,8 @@ export class AllOpticsApp {
     if (collectionName === 'returns') return this.navigate('pos');
     if (collectionName === 'debts') { this.selectedManager = 'debts'; return this.navigate('manager_content'); }
     if (collectionName === 'maintenance') { this.selectedManager = 'maintenance'; return this.navigate('manager_content'); }
+    if (collectionName === 'notes') return this.navigate('notes_screen');
+    if (['suppliers', 'purchases'].includes(collectionName)) { this.selectedManager = collectionName; return this.navigate('manager_content'); }
     if (collectionName === 'trash') return this.navigate('trash');
     this.toast(this.collectionLabel(collectionName));
   }
@@ -1440,15 +1468,41 @@ export class AllOpticsApp {
     if (!collectionName || !id) return;
     const key = `${collectionName}:${id}`;
     const pending = Array.isArray(this.state.pendingSync) ? [...this.state.pendingSync] : [];
+    const pendingDeletes = Array.isArray(this.state.pendingDeletes) ? this.state.pendingDeletes : [];
+    if (pendingDeletes.some((x) => x.key === key)) return;
     if (!pending.some((x) => x.key === key)) pending.push({ key, collectionName, id, queuedAt: nowString() });
     this.state.pendingSync = pending.slice(-1000);
     saveState(this.state);
   }
 
+  queueDelete(collectionName, id) {
+    if (!collectionName || !id) return;
+    const key = `${collectionName}:${id}`;
+    const pendingDeletes = Array.isArray(this.state.pendingDeletes) ? [...this.state.pendingDeletes] : [];
+    if (!pendingDeletes.some((x) => x.key === key)) pendingDeletes.push({ key, collectionName, id, queuedAt: nowString() });
+    this.state.pendingDeletes = pendingDeletes.slice(-1000);
+    this.state.pendingSync = (this.state.pendingSync || []).filter((x) => x.key !== key);
+    saveState(this.state);
+  }
+
+  async flushPendingDeletes() {
+    if (!this.syncStatus.connected || !Array.isArray(this.state.pendingDeletes) || !this.state.pendingDeletes.length) return;
+    const failed = [];
+    for (const entry of this.state.pendingDeletes) {
+      try { await this.smartSync.deleteOne(entry.collectionName, entry.id); }
+      catch { failed.push(entry); }
+    }
+    this.state.pendingDeletes = failed;
+    saveState(this.state);
+    if (!failed.length) this.toast('تمت مزامنة الحذف المعلق');
+  }
+
   async flushPendingSync() {
     if (!this.syncStatus.connected || !Array.isArray(this.state.pendingSync) || !this.state.pendingSync.length) return;
     const failed = [];
+    const deletedKeys = new Set((this.state.pendingDeletes || []).map((x) => x.key));
     for (const entry of this.state.pendingSync) {
+      if (deletedKeys.has(entry.key)) continue;
       const item = (this.state[entry.collectionName] || []).find((x) => x.id === entry.id);
       if (!item) continue;
       try { await this.smartSync.pushOne(entry.collectionName, item); }
@@ -1464,10 +1518,106 @@ export class AllOpticsApp {
     const list = this.state[collectionName] || [];
     const item = list.find((x) => x.id === id);
     this.state[collectionName] = list.filter((x) => x.id !== id);
-    if (item) this.state.trash.push({ id: uid('trash'), kind: collectionName, title: item.name || item.title || item.number || collectionName, payload: JSON.stringify(item), deletedAt: nowString(), updatedAt: nowString() });
+    const trashEntry = item ? {
+      id: uid('trash'),
+      kind: collectionName,
+      originalId: item.id || id,
+      title: item.name || item.title || item.number || item.type || item.productName || item.customerName || collectionName,
+      payload: JSON.stringify(item),
+      deletedAt: nowString(),
+      updatedAt: nowString(),
+    } : null;
+    if (trashEntry) this.state.trash.push(trashEntry);
+    const deleteKey = `${collectionName}:${id}`;
+    this.state.pendingSync = (this.state.pendingSync || []).filter((x) => x.key !== deleteKey);
     this.persist(false);
-    if (this.syncStatus.connected) this.smartSync.deleteOne(collectionName, id).catch((err) => this.toast(err.message));
+    if (trashEntry) this.persist(true, 'trash', trashEntry);
+    if (this.syncStatus.connected) {
+      this.smartSync.deleteOne(collectionName, id).catch((err) => {
+        this.queueDelete(collectionName, id);
+        this.toast(err.message);
+      });
+    } else {
+      this.queueDelete(collectionName, id);
+    }
     this.toast(this.t('saved')); this.render();
+  }
+
+  trashPayload(item) {
+    if (!item?.payload) return null;
+    if (typeof item.payload === 'object') return { ...item.payload };
+    try {
+      const parsed = JSON.parse(item.payload);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  trashOriginalCollection(kind) {
+    return ({
+      customers: 'customers',
+      customer: 'customers',
+      inventory: 'inventory',
+      product: 'inventory',
+      debts: 'debts',
+      debt: 'debts',
+      maintenance: 'maintenance',
+      suppliers: 'suppliers',
+      supplier: 'suppliers',
+      invoices: 'invoices',
+      saleInvoices: 'invoices',
+      returns: 'returns',
+      stockMovements: 'stockMovements',
+      purchases: 'purchases',
+      expenses: 'expenses',
+      dailyClosings: 'dailyClosings',
+      notes: 'notes',
+    })[kind] || kind;
+  }
+
+  removeDeletedMarkers(item) {
+    const clean = { ...(item || {}) };
+    delete clean.deletedAt;
+    delete clean.deletedAtMillis;
+    delete clean._syncedFromFirebase;
+    return clean;
+  }
+
+  restoreTrashItem(id) {
+    const trashItem = (this.state.trash || []).find((x) => x.id === id);
+    if (!trashItem) return this.toast(this.t('no_results'));
+    const collectionName = this.trashOriginalCollection(trashItem.kind);
+    if (!collections.includes(collectionName) || collectionName === 'trash') return this.toast('نوع السجل الأصلي غير معروف');
+    const payload = this.trashPayload(trashItem);
+    if (!payload) return this.toast('بيانات العنصر المحذوف غير موجودة');
+    const restored = this.removeDeletedMarkers(payload);
+    restored.id = restored.id || trashItem.originalId || id;
+    restored.updatedAt = nowString();
+    restored.updatedAtMillis = Date.now();
+    const list = Array.isArray(this.state[collectionName]) ? [...this.state[collectionName]] : [];
+    const index = list.findIndex((x) => x.id === restored.id);
+    if (index >= 0) list[index] = restored; else list.push(restored);
+    this.state[collectionName] = list;
+    this.state.trash = (this.state.trash || []).filter((x) => x.id !== id);
+    const restoredKey = `${collectionName}:${restored.id}`;
+    this.state.pendingDeletes = (this.state.pendingDeletes || []).filter((x) => x.key !== restoredKey);
+    this.persist(false);
+    this.persist(true, collectionName, restored);
+    if (this.syncStatus.connected) this.smartSync.deleteOne('trash', id).catch((err) => { this.queueDelete('trash', id); this.toast(err.message); });
+    else this.queueDelete('trash', id);
+    this.toast(this.t('restored'));
+    this.render();
+  }
+
+  deleteTrashPermanently(id) {
+    if (!confirm(this.t('confirm_permanent_delete'))) return;
+    this.state.trash = (this.state.trash || []).filter((x) => x.id !== id);
+    this.persist(false);
+    if (this.syncStatus.connected) this.smartSync.deleteOne('trash', id).catch((err) => { this.queueDelete('trash', id); this.toast(err.message); });
+    else this.queueDelete('trash', id);
+    this.toast(this.t('deleted_permanently'));
+    this.render();
   }
 
   togglePin(collectionName, id) {
@@ -1493,6 +1643,9 @@ export class AllOpticsApp {
     if (kind === 'debts') { this.editingId = null; return this.navigate('debt_form'); }
     if (kind === 'maintenance') { this.editingId = null; return this.navigate('maintenance_form'); }
     if (kind === 'expenses') return this.navigate('expenses');
+    if (kind === 'notes') return this.navigate('notes_screen');
+    if (kind === 'dailyClosings') return this.navigate('close_center');
+    if (['suppliers', 'purchases', 'stockMovements', 'trash'].includes(kind)) return this.navigate('manager_content');
     this.toast('هذه الإضافة المختصرة موجودة كإدارة عرض وتصدير في هذه النسخة.');
   }
 
@@ -1544,8 +1697,8 @@ export class AllOpticsApp {
       this.settings.activeSyncCollections = [...collections];
       this.smartSync.startAllCollections(collections);
       this.persist(false);
+      await this.flushPendingDeletes();
       await this.flushPendingSync();
-      await this.smartSync.uploadAll(collections).catch((err) => this.toast(err.message));
       await this.smartSync.pushAppSettings(this.settings).catch((err) => this.toast(err.message));
       this.render();
     } catch (err) { this.toast(err.message); }
@@ -1617,8 +1770,9 @@ export class AllOpticsApp {
   async firebaseUploadLocal() {
     try {
       if (!this.syncStatus.connected) return this.toast('فعّل وضع المدير أولًا');
-      const count = await this.smartSync.uploadAll(collections);
-      this.toast(`تم رفع البيانات المحلية: ${count}`);
+      await this.flushPendingDeletes();
+      await this.flushPendingSync();
+      this.toast('تمت مزامنة التغييرات المحلية المعلقة فقط');
     } catch (err) { this.toast(err.message); }
   }
 
@@ -1782,6 +1936,11 @@ export class AllOpticsApp {
       expenses: `${this.t('expense_reports')}\n${this.t('total')}: ${expenses.length}\n${this.t('value')}: ${money(expenses.reduce((s, e) => s + Number(e.amount || 0), 0))}`,
       returns: `${this.t('return_reports')}\n${this.t('total')}: ${returns.length}`,
       stock_movements: `${this.t('stock_movement_management')}\n${this.t('total')}: ${this.state.stockMovements.length}`,
+      suppliers: `${this.t('supplier_management')}\n${this.t('total')}: ${this.state.suppliers.length}`,
+      purchases: `${this.t('purchases')}\n${this.t('total')}: ${this.state.purchases.length}\n${this.t('value')}: ${money(this.state.purchases.reduce((s, p) => s + Number(p.amount || p.total || p.totalAmount || 0), 0))}`,
+      dailyClosings: `${this.t('closing')}\n${this.t('total')}: ${this.state.dailyClosings.length}`,
+      notes: `${this.t('app_notes')}\n${this.t('total')}: ${this.state.notes.length}`,
+      trash: `${this.t('trash')}\n${this.t('total')}: ${this.state.trash.length}`,
     };
     return lines[kind] || Object.values(lines).join('\n\n');
   }
@@ -1793,7 +1952,9 @@ export class AllOpticsApp {
   genericCard(name, item) {
     const title = item.name || item.title || item.number || item.productName || item.customerName || this.collectionLabel(name);
     const body = Object.entries(item).filter(([k]) => !['id', 'payload'].includes(k)).slice(0, 7).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join('\n');
-    return this.card(`<h2>${this.collectionLabel(name)} - ${this.escape(title)}</h2><pre>${this.escape(body)}</pre>`);
+    const trashActions = name === 'trash' ? `<div class="actions two"><button class="primary" data-restore-trash="${this.escapeAttr(item.id)}">↩️ ${this.t('restore')}</button><button class="danger" data-delete-trash-permanent="${this.escapeAttr(item.id)}">🗑️ ${this.t('delete_permanently')}</button></div>` : '';
+    const deleteActions = name !== 'trash' && collections.includes(name) ? `<div class="actions"><button class="danger" data-delete-collection="${this.escapeAttr(name)}" data-delete-item="${this.escapeAttr(item.id)}">🗑️ ${this.t('delete')}</button></div>` : '';
+    return this.card(`<h2>${this.collectionLabel(name)} - ${this.escape(title)}</h2><pre>${this.escape(body)}</pre>${trashActions}${deleteActions}`);
   }
 
   managerCard(kind) {
@@ -1801,23 +1962,25 @@ export class AllOpticsApp {
   }
 
   managerCollection(kind) {
-    const map = { invoices: 'invoices', stockMovements: 'stockMovements', customers: 'customers', inventory: 'inventory', debts: 'debts', maintenance: 'maintenance', expenses: 'expenses', returns: 'returns', trash: 'trash', suppliers: 'suppliers' };
+    const map = { customers: 'customers', inventory: 'inventory', debts: 'debts', maintenance: 'maintenance', suppliers: 'suppliers', invoices: 'invoices', returns: 'returns', stockMovements: 'stockMovements', purchases: 'purchases', expenses: 'expenses', dailyClosings: 'dailyClosings', notes: 'notes', trash: 'trash' };
     return map[kind] || kind;
   }
 
   reportKindFromManager(kind) { return kind === 'stockMovements' ? 'stock_movements' : kind; }
 
   managerTitle(kind) {
-    const map = { customers: 'customer_management', inventory: 'inventory_management', debts: 'debt_management', maintenance: 'maintenance_management', suppliers: 'supplier_management', invoices: 'invoice_management', expenses: 'expense_management', returns: 'return_management', stockMovements: 'stock_movement_management', trash: 'trash' };
-    return this.t(map[kind] || 'general_management');
+    const map = { customers: 'customer_management', inventory: 'inventory_management', debts: 'debt_management', maintenance: 'maintenance_management', suppliers: 'supplier_management', invoices: 'invoice_management', returns: 'return_management', stockMovements: 'stock_movement_management', expenses: 'expense_management', trash: 'trash' };
+    const fallback = { purchases: this.t('purchases'), dailyClosings: this.t('closing'), notes: this.t('app_notes') };
+    return map[kind] ? this.t(map[kind]) : (fallback[kind] || this.collectionLabel(kind));
   }
   managerDesc(kind) {
     const map = { customers: 'customer_management_desc', inventory: 'inventory_management_desc', debts: 'debt_management_desc', maintenance: 'maintenance_management_desc', invoices: 'invoice_management_desc', expenses: 'expense_management_desc', returns: 'return_management_desc', stockMovements: 'stock_movements_desc', trash: 'trash_desc' };
-    return this.t(map[kind] || 'general_management_desc');
+    const fallback = { suppliers: 'عرض وحذف الموردين المتزامنين', purchases: 'عرض وحذف المشتريات المتزامنة', dailyClosings: 'عرض وحذف الإغلاقات المحفوظة', notes: 'عرض وحذف الملاحظات' };
+    return map[kind] ? this.t(map[kind]) : (fallback[kind] || this.t('general_management_desc'));
   }
   managerAddTitle(kind) {
-    const map = { customers: 'add_customer', inventory: 'add_inventory', debts: 'add_debt', maintenance: 'add_maintenance', invoices: 'new_sale', expenses: 'add_expense', returns: 'sale', stockMovements: 'view_content' };
-    return this.t(map[kind] || 'add');
+    const map = { customers: 'add_customer', inventory: 'add_inventory', debts: 'add_debt', maintenance: 'add_maintenance', invoices: 'new_sale', expenses: 'add_expense', returns: 'sale', stockMovements: 'view_content', suppliers: 'view_content', purchases: 'view_content', dailyClosings: 'view_content', notes: 'app_notes', trash: 'view_content' };
+    return this.t(map[kind] || 'view_content');
   }
   managerCount(kind) { return (this.state[this.managerCollection(kind)] || []).length; }
 
