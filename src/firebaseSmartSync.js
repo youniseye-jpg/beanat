@@ -289,6 +289,7 @@ export class FirebaseSmartSync {
     this.onStatus({
       connected: false,
       message: 'Firebase ready',
+      i18nKey: 'firebase_ready_message',
     });
 
     return true;
@@ -309,12 +310,13 @@ export class FirebaseSmartSync {
 
     const active = await this.verifyActiveAdmin();
     if (!active) {
-      throw new Error('هذا المستخدم ليس مديرًا فعالًا داخل admins/{uid}');
+      throw new Error('Active admin record is required in admins/{uid}');
     }
 
     this.onStatus({
       connected: true,
-      message: 'المزامنة التلقائية مفعلة',
+      message: 'Automatic sync is active',
+      i18nKey: 'sync_auto_enabled',
       uid: this.user.uid,
     });
 
@@ -348,7 +350,8 @@ export class FirebaseSmartSync {
       this.user = null;
       this.onStatus({
         connected: false,
-        message: 'جلسة المدير غير موجودة، سجل الدخول مرة واحدة',
+        message: 'Manager session not found; sign in once',
+        i18nKey: 'manager_session_missing',
       });
       return null;
     }
@@ -360,14 +363,16 @@ export class FirebaseSmartSync {
       this.user = null;
       this.onStatus({
         connected: false,
-        message: 'هذا المستخدم ليس مديرًا فعالًا داخل admins/{uid}',
+        message: 'Active admin record is required in admins/{uid}',
+        i18nKey: 'active_admin_required',
       });
       return null;
     }
 
     this.onStatus({
       connected: true,
-      message: 'تم استرجاع وضع المدير تلقائيًا',
+      message: 'Manager mode restored automatically',
+      i18nKey: 'manager_restored',
       uid: this.user.uid,
     });
 
@@ -390,7 +395,7 @@ export class FirebaseSmartSync {
     const user = this.auth?.currentUser;
 
     if (!user?.email) {
-      throw new Error('فعّل وضع المدير أولًا');
+      throw new Error('Enable manager mode first');
     }
 
     const credential = authMod.EmailAuthProvider.credential(user.email, currentPassword);
@@ -414,6 +419,7 @@ export class FirebaseSmartSync {
     this.onStatus({
       connected: false,
       message: 'Signed out',
+      i18nKey: 'signed_out',
     });
   }
 
@@ -648,10 +654,7 @@ export class FirebaseSmartSync {
           changed = true;
         }
 
-        if (typeof data.language === 'string' && data.language.trim()) {
-          settings.language = androidLangToWeb(data.language);
-          changed = true;
-        }
+        // Language is local per device. Do not force Android/Web/Windows to share a UI language.
 
         if (changed) {
           this.setSettings(settings, { fromFirebase: true });
@@ -696,7 +699,6 @@ export class FirebaseSmartSync {
       darkMode: settings.theme === 'dark',
       bigText: Boolean(settings.bigText),
       compactMode: Boolean(settings.compactView),
-      language: webLangToAndroid(settings.language),
 
       lastWebSync: now,
       updatedAt: serverTimestamp(),

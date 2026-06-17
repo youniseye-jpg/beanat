@@ -27,6 +27,21 @@ const managerColors = {
   customers: '#1976d2', inventory: '#009688', debts: '#b73640', maintenance: '#ef6c00', suppliers: '#54606e', invoices: '#3f51b5', returns: '#795548', stockMovements: '#006064', purchases: '#6d4c41', expenses: '#d84315', dailyClosings: '#5e35b1', notes: '#7e57c2', trash: '#795548',
 };
 
+const hiddenManagerKinds = new Set(['suppliers', 'dailyClosings']);
+const visibleManagerCollections = collections.filter((kind) => !hiddenManagerKinds.has(kind));
+const searchableDataCollections = collections.filter((kind) => kind !== 'suppliers');
+const reportResetCollections = {
+  customers: 'customers',
+  inventory: 'inventory',
+  maintenance: 'maintenance',
+  debts: 'debts',
+  invoices: 'invoices',
+  sales: 'invoices',
+  expenses: 'expenses',
+  returns: 'returns',
+  stock_movements: 'stockMovements',
+};
+
 export class AllOpticsApp {
   constructor(root) {
     this.root = root;
@@ -59,7 +74,12 @@ export class AllOpticsApp {
       setState: (state) => { this.state = state; this.persist(false); this.render(); },
       getSettings: () => this.settings,
       setSettings: (settings, meta = {}) => { this.settings = { ...this.settings, ...settings }; this.applySettings(); this.persist(false); if (!meta.fromFirebase) this.syncAppSettings(); this.render(); },
-      onStatus: (status) => { this.syncStatus = status; this.toast(status.message || 'Firebase'); this.render(); },
+      onStatus: (status) => {
+        this.syncStatus = status;
+        const message = status.i18nKey ? this.t(status.i18nKey) : (status.message || 'Firebase');
+        this.toast(message);
+        this.render();
+      },
       onDelta: (delta) => { if (delta.collection !== 'appSettings') this.toast(`Sync: ${delta.collection} / ${delta.type}`); },
     });
   }
@@ -99,7 +119,7 @@ export class AllOpticsApp {
       await this.flushPendingSync();
       this.render();
     } catch (err) {
-      this.toast(err.message || 'تعذر استرجاع وضع المدير');
+      this.toast(err.message || this.t('restore_manager_failed'));
     }
   }
 
@@ -175,7 +195,7 @@ export class AllOpticsApp {
         <header class="app-header">
           ${this.screen !== 'home' ? `<button class="round-back" data-action="back">›</button>` : '<span></span>'}
           <h1>${this.escape(this.screenTitle())}</h1>
-          <div class="header-actions"><button class="mode-toggle" data-action="toggle-layout-mode" title="وضع الكمبيوتر / الموبايل">${this.settings.layoutMode === 'desktop' ? '📱' : '💻'}</button><span class="sync-pill ${this.syncStatus.connected ? 'on' : ''}">${this.syncStatus.connected ? '●' : '○'}</span></div>
+          <div class="header-actions"><button class="mode-toggle" data-action="toggle-layout-mode" title="${this.t('layout_toggle')}">${this.settings.layoutMode === 'desktop' ? '📱' : '💻'}</button><span class="sync-pill ${this.syncStatus.connected ? 'on' : ''}">${this.syncStatus.connected ? '●' : '○'}</span></div>
         </header>
         <main class="content" id="content">${this.renderScreen()}</main>
         <nav class="bottom-nav">
@@ -213,7 +233,6 @@ export class AllOpticsApp {
       case 'manager_content': return this.renderManagerContent();
       case 'system_center': return this.renderSystemCenter();
       case 'settings_center': return this.renderSettingsCenter();
-      case 'about': return this.renderAbout();
       case 'calculator': return this.renderCalculator();
       case 'notes_screen': return this.renderNotes();
       case 'global_search': return this.renderGlobalSearch();
@@ -237,7 +256,7 @@ export class AllOpticsApp {
       ${this.card(`<h2>${this.t('today_overview')}</h2>${this.renderStatGrid()}`)}
       <h2 class="section-heading">${this.t('quick_add')}</h2>
       <div class="quick-grid ${this.quickEditMode ? 'editing' : ''}">${quick.map((key) => this.quickCard(key)).join('')}</div>
-      <div class="hint center">${this.quickEditMode ? 'وضع الحذف مفعل: اضغط على أي إضافة سريعة لحذفها، أو اضغط الرئيسية من الشريط السفلي لإغلاق الوضع.' : this.t('quick_edit_hint')}</div>
+      <div class="hint center">${this.quickEditMode ? this.t('quick_delete_mode_hint') : this.t('quick_edit_hint')}</div>
       ${this.card(`<h2>${this.t('alerts')}</h2><p>• ${this.t('expenses')}: ${money(this.totalExpenses())}</p><p>• ${this.t('debts')}: ${this.state.debts.length}</p><p>• ${this.t('maintenance')}: ${this.state.maintenance.length}</p><p>• ${this.t('local_save')}</p>`)}
     `;
   }
@@ -346,6 +365,8 @@ export class AllOpticsApp {
       this.eyeExamCollector = mod.renderEyeExamSection(mount, customer || {}, {
         uid,
         emptyExam: () => ({ id: uid('exam'), date: today(), odSph: '', odCyl: '', odAxis: '', osSph: '', osCyl: '', osAxis: '', note: '' }),
+        t: (key) => this.t(key),
+        lang: this.settings.language,
       });
     } catch {
       mount.innerHTML = '';
@@ -495,9 +516,8 @@ export class AllOpticsApp {
       ['general_management', this.t('general_management'), this.t('general_management_desc'), '⚙️', '#1976d2'],
       ['system_center', this.t('system_center'), this.t('system_center_desc'), '🛡️', '#5c6bc0'],
       ['settings_center', this.t('settings_center'), this.t('settings_center_desc'), '🎛️', '#b73640'],
-      ['about', this.t('about'), this.t('about_desc'), 'ℹ️', '#54606e'],
     ];
-    return `${items.map(([screen, title, desc, icon, color]) => this.colorCard(title, desc, icon, color, `data-screen="${screen}" data-quick-source="${screen}"`)).join('')}<div class="hint center">اضغط مطولًا على أي كرت لإضافته إلى الإضافات السريعة في الرئيسية.</div>`;
+    return `${items.map(([screen, title, desc, icon, color]) => this.colorCard(title, desc, icon, color, `data-screen="${screen}" data-quick-source="${screen}"`)).join('')}<div class="hint center">${this.t('quick_card_hint')}</div>`;
   }
 
   renderSalesCenter() {
@@ -511,11 +531,12 @@ export class AllOpticsApp {
   }
 
   renderGeneralManagement() {
-    return collections.map((kind) => this.managerCard(kind)).join('');
+    return visibleManagerCollections.map((kind) => this.managerCard(kind)).join('');
   }
 
   renderManagerHome() {
     const kind = this.selectedManager;
+    if (hiddenManagerKinds.has(kind)) { this.selectedManager = 'customers'; return this.renderManagerHome(); }
     return `
       ${this.card(`<h2>${this.managerTitle(kind)}</h2><p>${this.managerDesc(kind)}</p><p class="primary-text">${this.t('total')}: ${this.managerCount(kind)}</p>`)}
       <div class="quick-grid">
@@ -529,6 +550,7 @@ export class AllOpticsApp {
 
   renderManagerContent() {
     const kind = this.selectedManager;
+    if (hiddenManagerKinds.has(kind)) { this.selectedManager = 'customers'; return this.renderManagerContent(); }
     return `
       <input class="search" data-search="global" placeholder="${this.t('search')}" value="${this.escapeAttr(this.globalSearch)}" />
       ${this.card(`<h2>${this.managerTitle(kind)}</h2><p>${this.t('total')}: ${this.managerCount(kind)}</p>${this.exportButtons(this.managerTitle(kind), this.reportText(this.reportKindFromManager(kind)))}`)}
@@ -551,6 +573,7 @@ export class AllOpticsApp {
     return `
       ${this.card(`<h2>🗓️ ${this.t('report_filter')}</h2><p>${this.t('filter_hint')}</p><label>${this.t('from_date')}</label><input type="date" data-date-filter="from" value="${this.dateFilter.from}" /><label>${this.t('to_date')}</label><input type="date" data-date-filter="to" value="${this.dateFilter.to}" />`)}
       ${cards.map(([kind, title]) => this.reportCard(kind, title)).join('')}
+      ${this.card(`<h2>🧹 ${this.t('reset_all_reports')}</h2><p>${this.t('reset_all_reports_desc')}</p><button class="danger wide" data-action="reset-all-reports">🧹 ${this.t('reset_all_reports')}</button>`)}
     `;
   }
 
@@ -568,10 +591,7 @@ export class AllOpticsApp {
   }
 
   renderAbout() {
-    const abouts = [
-      ['about_app_title', 'about_app_body', 'ℹ️'], ['about_sale_title', 'about_sale_body', '🧾'], ['about_records_title', 'about_records_body', '👥'], ['about_customers_title', 'about_customers_body', '👤'], ['about_content_title', 'about_content_body', '▤'], ['about_returns_title', 'about_returns_body', '↩️'],
-    ];
-    return `${this.card(`<h2>ℹ️ ${this.t('about')}</h2><p>${this.t('about_desc')}</p><p class="hint">اضغط مرتين على عنوان حول التطبيق لإضافة كرت جديد.</p>`)}${abouts.map(([title, body, icon]) => this.card(`<h2>${icon} ${this.t(title)}</h2><p>${this.t(body)}</p>`)).join('')}`;
+    return this.empty(this.t('no_results'));
   }
 
   renderCalculator() {
@@ -580,39 +600,43 @@ export class AllOpticsApp {
       ? ['C','⌫','(',')','π','e','sin','cos','tan','log','ln','√','x²','^','%','÷','7','8','9','×','4','5','6','-','1','2','3','+','0','.','=']
       : ['C','⌫','%','÷','7','8','9','×','4','5','6','-','1','2','3','+','0','.','(',')','='];
     return this.card(`
-      <div class="calc-head"><h2>🧮 ${this.t('calculator')}</h2><button class="primary" data-action="toggle-calculator-mode">${scientific ? 'حاسبة اعتيادية' : 'حاسبة علمية'}</button></div>
+      <div class="calc-head"><h2>🧮 ${this.t('calculator')}</h2><button class="primary" data-action="toggle-calculator-mode">${scientific ? this.t('basic_calculator') : this.t('scientific_calculator')}</button></div>
       <input id="calcInput" class="calc-display" data-calc-display placeholder="0" autocomplete="off" inputmode="decimal" />
       <div class="calc-result" id="calcResult">0</div>
       <div class="calc-grid ${scientific ? 'scientific' : ''}">
         ${keys.map((key) => `<button class="calc-key ${key === '=' ? 'equal' : ''}" data-calc-key="${key}">${key}</button>`).join('')}
       </div>
-      <h2>سجل الحاسبة</h2>
+      <h2>${this.t('calculator_history')}</h2>
       <div id="calcHistory" class="calc-history">${this.renderCalcHistory()}</div>
     `);
   }
 
   renderNotes() {
     return `
-      ${this.card(`<form id="noteForm"><input name="title" placeholder="عنوان الملاحظة" required><textarea name="body" placeholder="${this.t('notes')}"></textarea><button class="primary wide">${this.t('save')}</button></form>`)}
+      ${this.card(`<form id="noteForm"><input name="title" placeholder="${this.t('note_title')}" required><textarea name="body" placeholder="${this.t('notes')}"></textarea><button class="primary wide">${this.t('save')}</button></form>`)}
       ${this.state.notes.slice().reverse().map((n) => this.card(`<h2>${this.escape(n.title)}</h2><p>${this.escape(n.body)}</p><div class="actions"><button class="danger" data-delete-note="${n.id}">${this.t('delete')}</button></div>`)).join('') || this.empty(this.t('no_results'))}
     `;
   }
 
   renderGlobalSearch() {
+    return `<input id="globalSearchInput" class="search" data-search="global" placeholder="${this.t('global_search')}" value="${this.escapeAttr(this.globalSearch)}" autocomplete="off" enterkeyhint="search" inputmode="search">
+      <div id="globalSearchResults">${this.renderGlobalSearchResults()}</div>`;
+  }
+
+  renderGlobalSearchResults() {
     const q = this.globalSearch.toLowerCase().trim();
     const results = [];
     if (q) {
       this.appSearchItems().forEach((item) => {
         if (item.text.toLowerCase().includes(q)) results.push({ type: 'static', item });
       });
-      collections.forEach((name) => (this.state[name] || []).forEach((item) => {
+      searchableDataCollections.forEach((name) => (this.state[name] || []).forEach((item) => {
         if (JSON.stringify(item).toLowerCase().includes(q)) results.push({ type: 'data', name, item });
       }));
     }
-    return `<input class="search" data-search="global" placeholder="${this.t('global_search')}" value="${this.escapeAttr(this.globalSearch)}">
-      ${!q ? this.card(`<h2>🔎 ${this.t('global_search')}</h2><p class="hint">اكتب اسم منتج، زبون، لغة، مظهر، Firebase، تقرير، أمان، أو أي قسم داخل الموقع.</p>`) : ''}
-      ${q && results.length ? `<div class="unified-search-results">${results.slice(0, 80).map((r) => r.type === 'static' ? this.searchStaticCard(r.item) : this.searchDataCard(r.name, r.item)).join('')}</div>` : ''}
-      ${q && !results.length ? this.empty(this.t('no_results')) : ''}`;
+    if (!q) return this.card(`<h2>🔎 ${this.t('global_search')}</h2><p class="hint">${this.t('global_search_hint')}</p>`);
+    if (results.length) return `<div class="unified-search-results">${results.slice(0, 80).map((r) => r.type === 'static' ? this.searchStaticCard(r.item) : this.searchDataCard(r.name, r.item)).join('')}</div>`;
+    return this.empty(this.t('no_results'));
   }
 
   searchStaticCard(r) {
@@ -673,48 +697,33 @@ export class AllOpticsApp {
   renderFirebase() {
     const status = getFirebaseConfigStatus();
     const configured = status.ok;
-    const savedCfg = this.settings.firebaseConfig || {};
-    const configKeys = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'];
-    const cfg = Object.fromEntries(configKeys.map((key) => [key, savedCfg[key] || status.config?.[key] || '']));
-    const managerText = this.syncStatus.connected ? 'تم تفعيل وضع المدير' : 'وضع المدير غير مفعل';
-    const configInputs = configKeys.map((key) => `
-      <label class="field-label">${key}</label>
-      <input class="firebase-secret-input" id="firebase_${key}" type="password" placeholder="${key}" value="${this.escapeAttr(cfg[key] || '')}" autocomplete="off" spellcheck="false">
-    `).join('');
+    const managerText = this.syncStatus.connected ? this.t('manager_enabled') : this.t('manager_disabled');
     return this.card(`
-      <h2>🔥 إعدادات Firebase المخفية</h2>
-      <p>هذه الإعدادات لا تظهر للمستخدم العادي. الحفظ المحلي يبقى مفعّلًا.</p>
-      <div class="offline-first-note">Offline First: البيع والطباعة والإدخال والإغلاقات تعمل بدون إنترنت، والمزامنة التفاضلية تتم عند الاتصال فقط.</div>
+      <h2>🔥 ${this.t('firebase_settings')}</h2>
+      <p>${this.t('firebase_settings_desc')}</p>
+      <div class="offline-first-note">${this.t('offline_first_note')}</div>
       <p class="primary-text">${managerText}</p>
-      <div class="sync-state ${configured ? 'ok' : ''}">${configured ? 'إعدادات Firebase جاهزة' : `إعدادات Firebase ناقصة: ${status.missing.join(', ') || 'غير موجودة'}`}</div>
+      <div class="sync-state ${configured ? 'ok' : ''}">${configured ? this.t('firebase_ready') : `${this.t('firebase_missing')}: ${status.missing.join(', ') || '-'}`}</div>
 
       <label class="field-label">${this.t('email')}</label>
       <input name="email" id="firebaseEmail" placeholder="${this.t('email')}" value="${this.escapeAttr(this.settings.firebaseEmail || '')}" autocomplete="username">
       <label class="field-label">${this.t('password')}</label>
       <input name="password" id="firebasePassword" type="password" placeholder="${this.t('password')}" autocomplete="current-password">
-      <button class="primary wide" data-action="firebase-reset-password">إعادة تعيين الرمز عبر البريد</button>
-      <button class="primary wide" data-action="firebase-save-email">حفظ</button>
-      <button class="primary wide" data-action="firebase-test">فحص الاتصال</button>
-      <button class="primary wide" data-action="firebase-login">تفعيل وضع المدير والمزامنة التلقائية</button>
-      <button class="primary wide" data-action="firebase-logout">الخروج من وضع المدير</button>
-
-      <details class="firebase-advanced">
-        <summary>⚙️ إعدادات مشروع Firebase المخفية</summary>
-        <p class="hint">للقوالب والعملاء الجدد: عدّل القيم من ملف .env.local داخل الفولدر أو من هنا كمدير. القيم مخفية افتراضيًا.</p>
-        ${configInputs}
-        <button class="secondary wide" data-action="firebase-toggle-secrets" type="button">إظهار / إخفاء القيم</button>
-        <button class="primary wide" data-action="firebase-save-config">حفظ إعدادات Firebase</button>
-      </details>
+      <button class="primary wide" data-action="firebase-reset-password">${this.t('reset_password_email')}</button>
+      <button class="primary wide" data-action="firebase-save-email">${this.t('save')}</button>
+      <button class="primary wide" data-action="firebase-test">${this.t('test_connection')}</button>
+      <button class="primary wide" data-action="firebase-login">${this.t('enable_manager_sync')}</button>
+      <button class="primary wide" data-action="firebase-logout">${this.t('disable_manager')}</button>
 
       <h2>${this.t('smart_sync')}</h2>
-      <p class="hint">المزامنة الآن تلقائية لكل الأقسام بعد تفعيل وضع المدير: الزبائن، المخزون، الديون، الصيانة، الفواتير، المصاريف، الإغلاقات، والملاحظات. لا يوجد زر رفع يدوي.</p>
-      <div class="sync-auto-box">⚡ مراقبة مباشرة ثنائية الاتجاه: أي تغيير من الويب أو Android يصل تلقائيًا عبر Firebase عند توفر الإنترنت.</div>
+      <p class="hint">${this.t('smart_sync_auto_note')}</p>
+      <div class="sync-auto-box">${this.t('realtime_sync_note')}</div>
     `);
   }
 
   renderAppearance() {
     const colors = [
-      ['#1976d2', 'أزرق بصري'], ['#009688', 'تركواز'], ['#2e8b57', 'أخضر طبي'], ['#673ab7', 'بنفسجي'], ['#123a56', 'كحلي'], ['#ef6c00', 'برتقالي'], ['#b73640', 'أحمر هادئ'], ['#54606e', 'رمادي فاخر'], ['#b58a15', 'ذهبي'],
+      ['#1976d2', this.t('optical_blue')], ['#009688', this.t('turquoise')], ['#2e8b57', this.t('medical_green')], ['#673ab7', this.t('purple')], ['#123a56', this.t('navy')], ['#ef6c00', this.t('orange')], ['#b73640', this.t('soft_red')], ['#54606e', this.t('luxury_gray')], ['#b58a15', this.t('golden')],
     ];
     const current = this.hexToRgb(this.settings.primaryColor || '#1976d2');
     return `
@@ -733,9 +742,9 @@ export class AllOpticsApp {
     return `
       <div class="close-grid">
         ${this.colorCard(this.t('daily_close'), this.t('daily_close_desc'), '📅', '#5e35b1', 'data-close-view="daily"')}
-        ${this.colorCard(this.t('custom_close'), 'تقرير مخصص بيوم أو مدة', '🗓️', '#1976d2', 'data-close-view="custom"')}
-        ${this.colorCard(this.t('close_since_last'), 'يجمع كل المبيعات منذ آخر إغلاق محفوظ إلى الآن', '⏱️', '#008577', 'data-close-view="since"')}
-        ${this.colorCard('الإغلاق بالتفصيل', 'يفتح الإغلاق اليومي/بين تاريخين/من آخر إغلاق بتفاصيل كل فاتورة وخصم ومصروف ومرتجع', '📚', '#b58a15', 'data-close-view="detail"')}
+        ${this.colorCard(this.t('custom_close'), this.t('custom_close_desc'), '🗓️', '#1976d2', 'data-close-view="custom"')}
+        ${this.colorCard(this.t('close_since_last'), this.t('close_since_last_desc'), '⏱️', '#008577', 'data-close-view="since"')}
+        ${this.colorCard(this.t('detailed_closing'), this.t('detailed_closing_desc'), '📚', '#b58a15', 'data-close-view="detail"')}
       </div>
       ${detailMode ? this.renderDetailedCloseChooser(current) : this.renderCloseReport(current)}
     `;
@@ -744,11 +753,11 @@ export class AllOpticsApp {
   renderDetailedCloseChooser(current) {
     const selected = current === 'detail' ? 'detail_daily' : current;
     return `
-      <h2 class="section-heading">📚 الإغلاق بالتفصيل</h2>
+      <h2 class="section-heading">📚 ${this.t('detailed_closing')}</h2>
       <div class="close-grid small">
-        ${this.colorCard('إغلاق اليوم بالتفصيل', 'كل فاتورة وكل منتج وكل خصم ومصروف ومرتجع لهذا اليوم', '📅', '#5e35b1', 'data-close-view="detail_daily"')}
-        ${this.colorCard('إغلاق بين تاريخين بالتفصيل', 'كل التفاصيل ضمن الفترة المختارة', '🗓️', '#1976d2', 'data-close-view="detail_custom"')}
-        ${this.colorCard('إغلاق من آخر إغلاق بالتفصيل', 'كل التفاصيل منذ آخر إغلاق محفوظ', '⏱️', '#008577', 'data-close-view="detail_since"')}
+        ${this.colorCard(this.t('detailed_close_today'), this.t('detailed_close_today_desc'), '📅', '#5e35b1', 'data-close-view="detail_daily"')}
+        ${this.colorCard(this.t('detailed_close_custom'), this.t('detailed_close_custom_desc'), '🗓️', '#1976d2', 'data-close-view="detail_custom"')}
+        ${this.colorCard(this.t('detailed_close_since'), this.t('detailed_close_since_desc'), '⏱️', '#008577', 'data-close-view="detail_since"')}
       </div>
       ${this.renderCloseReport(selected, true)}
     `;
@@ -756,7 +765,7 @@ export class AllOpticsApp {
 
   closeTitle(kind, detailed = false) {
     const base = kind === 'custom' ? this.t('custom_close') : kind === 'since' ? this.t('close_since_last') : this.t('daily_close');
-    return detailed ? `${base} - بالتفصيل` : base;
+    return detailed ? `${base} - ${this.t('details')}` : base;
   }
 
   renderCloseReport(kind, detailed = false) {
@@ -777,7 +786,7 @@ export class AllOpticsApp {
       </div>
       ${isDetailed ? this.renderClosingDetails(data) : ''}
       ${this.exportButtons(title, text)}
-      <button class="primary wide" data-action="${baseKind === 'custom' ? 'custom-close' : baseKind === 'since' ? 'since-last-close' : 'daily-close'}">${baseKind === 'daily' ? 'حفظ إغلاق اليوم' : 'حفظ إغلاق الفترة'}</button>
+      <button class="primary wide" data-action="${baseKind === 'custom' ? 'custom-close' : baseKind === 'since' ? 'since-last-close' : 'daily-close'}">${baseKind === 'daily' ? this.t('save_today_close') : this.t('save_period_close')}</button>
     `);
   }
 
@@ -805,44 +814,49 @@ export class AllOpticsApp {
   }
 
   summaryClosingText(title, data) {
-    return `${title}\nالفترة: ${data.from || 'البداية'} إلى ${data.to || 'الآن'}\n${this.t('sales_today')}: ${money(data.sales)}\n${this.t('credit_sales')}: ${money(data.credit)}\n${this.t('expenses')}: ${money(data.expenses)}\n${this.t('returns')}: ${money(data.returns)}\nالخصومات: ${money(data.discounts)}\nالمدفوع: ${money(data.paid)}\n${this.t('net_profit')}: ${money(data.net)}`;
+    return `${title}\n${this.t('period')}: ${data.from || this.t('start')} ${this.t('to')} ${data.to || this.t('now')}\n${this.t('sales_today')}: ${money(data.sales)}\n${this.t('credit_sales')}: ${money(data.credit)}\n${this.t('expenses')}: ${money(data.expenses)}\n${this.t('returns')}: ${money(data.returns)}\n${this.t('discounts')}: ${money(data.discounts)}\n${this.t('paid')}: ${money(data.paid)}\n${this.t('net_profit')}: ${money(data.net)}`;
   }
 
   detailedClosingText(kind, data = this.closingData(kind)) {
-    const lines = [this.summaryClosingText(this.closeTitle(kind, true), data), '', 'الفواتير:'];
+    const lines = [this.summaryClosingText(this.closeTitle(kind, true), data), '', `${this.t('invoices')}:`];
     data.invoices.forEach((inv, i) => {
-      lines.push(`${i + 1}. ${inv.number} | ${inv.dateTime} | ${inv.customerName || 'بدون زبون'} | الإجمالي ${money(invoiceTotal(inv))} | الخصم ${money(inv.discount || 0)} | المدفوع ${money(inv.paid || 0)} | المتبقي ${money(invoiceRemaining(inv))}`);
-      (inv.items || []).forEach((item, idx) => lines.push(`   - ${idx + 1}) ${item.name || item.barcode || ''} | باركود ${item.barcode || '-'} | كمية ${item.quantity} | سعر ${money(item.unitPrice)} | مجموع ${money(Number(item.quantity || 0) * Number(item.unitPrice || 0))}`));
+      lines.push(`${i + 1}. ${inv.number} | ${inv.dateTime} | ${inv.customerName || this.t('without_customer')} | ${this.t('total')}: ${money(invoiceTotal(inv))} | ${this.t('discount')}: ${money(inv.discount || 0)} | ${this.t('paid')}: ${money(inv.paid || 0)} | ${this.t('remaining')}: ${money(invoiceRemaining(inv))}`);
+      (inv.items || []).forEach((item, idx) => lines.push(`   - ${idx + 1}) ${item.name || item.barcode || ''} | ${this.t('barcode')}: ${item.barcode || '-'} | ${this.t('quantity')}: ${item.quantity} | ${this.t('price')}: ${money(item.unitPrice)} | ${this.t('total')}: ${money(Number(item.quantity || 0) * Number(item.unitPrice || 0))}`));
     });
-    lines.push('', 'المصاريف:');
-    data.expensesList.forEach((e, i) => lines.push(`${i + 1}. ${e.date || e.dateTime || ''} | ${e.type || e.title || 'مصروف'} | ${money(e.amount)} | ${e.note || ''}`));
-    lines.push('', 'المرتجعات:');
-    data.returnsList.forEach((r, i) => lines.push(`${i + 1}. ${r.dateTime || r.date || ''} | ${r.productName || ''} | كمية ${r.quantity || ''} | ${money(r.amount || 0)} | فاتورة ${r.invoiceNumber || ''}`));
-    lines.push('', 'حركة المخزون:');
-    data.stockMovements.forEach((m, i) => lines.push(`${i + 1}. ${m.dateTime || ''} | ${m.productName || ''} | ${m.movementType || ''} | قبل ${m.quantityBefore} | تغير ${m.quantityChange} | بعد ${m.quantityAfter}`));
+    lines.push('', `${this.t('expenses')}:`);
+    data.expensesList.forEach((e, i) => lines.push(`${i + 1}. ${e.date || e.dateTime || ''} | ${e.type || e.title || this.t('expense_type')} | ${money(e.amount)} | ${e.note || ''}`));
+    lines.push('', `${this.t('returns')}:`);
+    data.returnsList.forEach((r, i) => lines.push(`${i + 1}. ${r.dateTime || r.date || ''} | ${r.productName || ''} | ${this.t('quantity')}: ${r.quantity || ''} | ${money(r.amount || 0)} | ${this.t('invoices')}: ${r.invoiceNumber || ''}`));
+    lines.push('', `${this.t('stock_movements')}:`);
+    data.stockMovements.forEach((m, i) => lines.push(`${i + 1}. ${m.dateTime || ''} | ${m.productName || ''} | ${m.movementType || ''} | ${this.t('before')}: ${m.quantityBefore} | ${this.t('change')}: ${m.quantityChange} | ${this.t('after')}: ${m.quantityAfter}`));
     return lines.join('\n');
   }
 
   renderClosingDetails(data) {
-    const invoiceRows = data.invoices.slice(0, 80).map((inv) => `<tr><td>${this.escape(inv.number)}</td><td>${this.escape(inv.customerName || 'بدون زبون')}</td><td>${money(invoiceTotal(inv))}</td><td>${money(inv.discount || 0)}</td><td>${money(inv.paid || 0)}</td><td>${money(invoiceRemaining(inv))}</td></tr>`).join('') || `<tr><td colspan="6">لا توجد فواتير</td></tr>`;
-    const itemRows = data.itemLines.slice(0, 120).map((item) => `<tr><td>${this.escape(item.invoiceNumber || '')}</td><td>${this.escape(item.name || item.barcode || '')}</td><td>${this.escape(item.barcode || '')}</td><td>${item.quantity}</td><td>${money(item.unitPrice)}</td><td>${money(Number(item.quantity || 0) * Number(item.unitPrice || 0))}</td></tr>`).join('') || `<tr><td colspan="6">لا توجد منتجات</td></tr>`;
-    const expenseRows = data.expensesList.slice(0, 80).map((e) => `<tr><td>${this.escape(e.date || e.dateTime || '')}</td><td>${this.escape(e.type || e.title || 'مصروف')}</td><td>${money(e.amount || 0)}</td><td>${this.escape(e.note || '')}</td></tr>`).join('') || `<tr><td colspan="4">لا توجد مصاريف</td></tr>`;
-    const returnRows = data.returnsList.slice(0, 80).map((r) => `<tr><td>${this.escape(r.dateTime || r.date || '')}</td><td>${this.escape(r.productName || '')}</td><td>${r.quantity || ''}</td><td>${money(r.amount || 0)}</td><td>${this.escape(r.invoiceNumber || '')}</td></tr>`).join('') || `<tr><td colspan="5">لا توجد مرتجعات</td></tr>`;
-    const movementRows = data.stockMovements.slice(0, 80).map((m) => `<tr><td>${this.escape(m.dateTime || '')}</td><td>${this.escape(m.productName || '')}</td><td>${this.escape(m.movementType || '')}</td><td>${this.escape(m.quantityBefore)}</td><td>${this.escape(m.quantityChange)}</td><td>${this.escape(m.quantityAfter)}</td></tr>`).join('') || `<tr><td colspan="6">لا توجد حركة مخزون</td></tr>`;
-    return `<div class="detail-closing"><h3>الفواتير</h3><div class="table-scroll"><table><thead><tr><th>رقم</th><th>زبون</th><th>إجمالي</th><th>خصم</th><th>مدفوع</th><th>متبقي</th></tr></thead><tbody>${invoiceRows}</tbody></table></div><h3>المنتجات المباعة/المرتجعة</h3><div class="table-scroll"><table><thead><tr><th>فاتورة</th><th>منتج</th><th>باركود</th><th>كمية</th><th>سعر</th><th>مجموع</th></tr></thead><tbody>${itemRows}</tbody></table></div><h3>المصاريف</h3><div class="table-scroll"><table><thead><tr><th>تاريخ</th><th>نوع</th><th>مبلغ</th><th>ملاحظة</th></tr></thead><tbody>${expenseRows}</tbody></table></div><h3>المرتجعات</h3><div class="table-scroll"><table><thead><tr><th>تاريخ</th><th>منتج</th><th>كمية</th><th>مبلغ</th><th>فاتورة</th></tr></thead><tbody>${returnRows}</tbody></table></div><h3>حركة المخزون</h3><div class="table-scroll"><table><thead><tr><th>تاريخ</th><th>منتج</th><th>نوع</th><th>قبل</th><th>تغير</th><th>بعد</th></tr></thead><tbody>${movementRows}</tbody></table></div></div>`;
+    const invoiceRows = data.invoices.slice(0, 80).map((inv) => `<tr><td>${this.escape(inv.number)}</td><td>${this.escape(inv.customerName || this.t('without_customer'))}</td><td>${money(invoiceTotal(inv))}</td><td>${money(inv.discount || 0)}</td><td>${money(inv.paid || 0)}</td><td>${money(invoiceRemaining(inv))}</td></tr>`).join('') || `<tr><td colspan="6">${this.t('no_invoices')}</td></tr>`;
+    const itemRows = data.itemLines.slice(0, 120).map((item) => `<tr><td>${this.escape(item.invoiceNumber || '')}</td><td>${this.escape(item.name || item.barcode || '')}</td><td>${this.escape(item.barcode || '')}</td><td>${item.quantity}</td><td>${money(item.unitPrice)}</td><td>${money(Number(item.quantity || 0) * Number(item.unitPrice || 0))}</td></tr>`).join('') || `<tr><td colspan="6">${this.t('no_products')}</td></tr>`;
+    const expenseRows = data.expensesList.slice(0, 80).map((e) => `<tr><td>${this.escape(e.date || e.dateTime || '')}</td><td>${this.escape(e.type || e.title || this.t('expense_type'))}</td><td>${money(e.amount || 0)}</td><td>${this.escape(e.note || '')}</td></tr>`).join('') || `<tr><td colspan="4">${this.t('no_expenses')}</td></tr>`;
+    const returnRows = data.returnsList.slice(0, 80).map((r) => `<tr><td>${this.escape(r.dateTime || r.date || '')}</td><td>${this.escape(r.productName || '')}</td><td>${r.quantity || ''}</td><td>${money(r.amount || 0)}</td><td>${this.escape(r.invoiceNumber || '')}</td></tr>`).join('') || `<tr><td colspan="5">${this.t('no_returns')}</td></tr>`;
+    const movementRows = data.stockMovements.slice(0, 80).map((m) => `<tr><td>${this.escape(m.dateTime || '')}</td><td>${this.escape(m.productName || '')}</td><td>${this.escape(m.movementType || '')}</td><td>${this.escape(m.quantityBefore)}</td><td>${this.escape(m.quantityChange)}</td><td>${this.escape(m.quantityAfter)}</td></tr>`).join('') || `<tr><td colspan="6">${this.t('no_stock_movements')}</td></tr>`;
+    return `<div class="detail-closing"><h3>${this.t('invoices')}</h3><div class="table-scroll"><table><thead><tr><th>${this.t('number')}</th><th>${this.t('customers')}</th><th>${this.t('total')}</th><th>${this.t('discount')}</th><th>${this.t('paid')}</th><th>${this.t('remaining')}</th></tr></thead><tbody>${invoiceRows}</tbody></table></div><h3>${this.t('sold_returned_products')}</h3><div class="table-scroll"><table><thead><tr><th>${this.t('invoices')}</th><th>${this.t('product')}</th><th>${this.t('barcode')}</th><th>${this.t('quantity')}</th><th>${this.t('price')}</th><th>${this.t('total')}</th></tr></thead><tbody>${itemRows}</tbody></table></div><h3>${this.t('expenses')}</h3><div class="table-scroll"><table><thead><tr><th>${this.t('date')}</th><th>${this.t('type')}</th><th>${this.t('amount')}</th><th>${this.t('notes')}</th></tr></thead><tbody>${expenseRows}</tbody></table></div><h3>${this.t('returns')}</h3><div class="table-scroll"><table><thead><tr><th>${this.t('date')}</th><th>${this.t('product')}</th><th>${this.t('quantity')}</th><th>${this.t('amount')}</th><th>${this.t('invoices')}</th></tr></thead><tbody>${returnRows}</tbody></table></div><h3>${this.t('stock_movements')}</h3><div class="table-scroll"><table><thead><tr><th>${this.t('date')}</th><th>${this.t('product')}</th><th>${this.t('type')}</th><th>${this.t('before')}</th><th>${this.t('change')}</th><th>${this.t('after')}</th></tr></thead><tbody>${movementRows}</tbody></table></div></div>`;
   }
 
   renderInvoices() {
     const list = this.state.invoices.slice().reverse();
-    return `<button class="primary wide" data-screen="pos">${this.t('new_sale')}</button>${list.map((inv) => this.invoiceCard(inv)).join('') || this.empty(this.t('no_results'))}`;
+    return `<div class="actions two"><button class="primary" data-screen="pos">${this.t('new_sale')}</button><button class="danger" data-reset-report="invoices">🧹 ${this.t('reset')}</button></div>${list.map((inv) => this.invoiceCard(inv)).join('') || this.empty(this.t('no_results'))}`;
   }
 
   renderExpenses() {
-    return `${this.card(`<form id="expenseForm"><input name="type" placeholder="نوع المصروف" required><input name="amount" type="number" step="0.01" placeholder="${this.t('expenses')}" required><input name="date" type="date" value="${today()}"><textarea name="note" placeholder="${this.t('notes')}"></textarea><button class="primary wide">${this.t('save')}</button></form>`)}${this.state.expenses.slice().reverse().map((e) => this.genericCard('expenses', e)).join('') || this.empty(this.t('no_results'))}`;
+    return `${this.card(`<form id="expenseForm"><input name="type" placeholder="${this.t('expense_type')}" required><input name="amount" type="number" step="0.01" placeholder="${this.t('expenses')}" required><input name="date" type="date" value="${today()}"><textarea name="note" placeholder="${this.t('notes')}"></textarea><button class="primary wide">${this.t('save')}</button></form>`)}${this.state.expenses.slice().reverse().map((e) => this.genericCard('expenses', e)).join('') || this.empty(this.t('no_results'))}`;
   }
 
   renderStockMovements() {
-    return `${this.state.stockMovements.slice().reverse().map((m) => this.genericCard('stockMovements', m)).join('') || this.empty(this.t('no_results'))}`;
+    const list = this.state.stockMovements.slice().reverse();
+    return `
+      <div class="actions two"><button class="danger" data-action="reset-stock-movements">🧹 ${this.t('reset')}</button><button class="primary" data-screen="reports">▤ ${this.t('reports')}</button></div>
+      ${this.card(`<h2>🔁 ${this.t('stock_movement_management')}</h2><p>${this.t('total')}: ${this.state.stockMovements.length}</p>`)}
+      ${list.map((m) => this.genericCard('stockMovements', m)).join('') || this.empty(this.t('no_results'))}
+    `;
   }
 
   renderTrash() {
@@ -851,6 +865,11 @@ export class AllOpticsApp {
 
   afterRender() {
     if (this.screen === 'customer_form') this.loadEyeExamSection();
+    if (this.screen === 'global_search') {
+      const input = this.root.querySelector('#globalSearchInput');
+      const active = document.activeElement;
+      if (input && (!active || active.id !== 'globalSearchInput')) setTimeout(() => input.focus({ preventScroll: true }), 80);
+    }
     if (this.screen === 'pos') {
       this.updatePosTotals();
       const active = document.activeElement;
@@ -876,7 +895,7 @@ export class AllOpticsApp {
       if (target.matches('.nav-item[data-screen="home"]')) {
         this.quickEditMode = !this.quickEditMode;
         this.screen = 'home';
-        this.toast(this.quickEditMode ? 'تم تفعيل حذف الإضافات السريعة' : 'تم إغلاق وضع الحذف');
+        this.toast(this.quickEditMode ? this.t('quick_delete_enabled') : this.t('quick_delete_disabled'));
         return this.render();
       }
     }, 700);
@@ -892,21 +911,21 @@ export class AllOpticsApp {
     current.add(key);
     this.state.quickShortcuts = [...current];
     this.persist(false);
-    this.toast(`تمت إضافة ${this.quickTitle(key)} إلى الإضافات السريعة`);
+    this.toast(`${this.t('quick_added')}: ${this.quickTitle(key)}`);
     this.render();
   }
 
   removeQuickShortcut(key) {
     this.state.quickShortcuts = (this.state.quickShortcuts || []).filter((x) => x !== key);
     this.persist(false);
-    this.toast(`تم حذف ${this.quickTitle(key)} من الإضافات السريعة`);
+    this.toast(`${this.t('quick_removed')}: ${this.quickTitle(key)}`);
     this.render();
   }
 
   toggleLayoutMode() {
     this.settings.layoutMode = this.settings.layoutMode === 'desktop' ? 'mobile' : 'desktop';
     this.persist(false);
-    this.toast(this.settings.layoutMode === 'desktop' ? 'تم تفعيل وضع الكمبيوتر' : 'تم تفعيل وضع الموبايل');
+    this.toast(this.settings.layoutMode === 'desktop' ? this.t('desktop_mode_enabled') : this.t('mobile_mode_enabled'));
     this.render();
   }
 
@@ -944,18 +963,32 @@ export class AllOpticsApp {
 
   renderConfirmDialog() {
     if (!this.confirmDialog) return '';
-    return `<div class="modal-backdrop"><div class="confirm-modal"><h2>${this.escape(this.confirmDialog.title)}</h2><p>${this.escape(this.confirmDialog.body)}</p><div class="actions two"><button class="primary" data-confirm-yes="1">${this.t('yes')}</button><button class="danger" data-confirm-no="1">${this.t('no')}</button></div></div></div>`;
+    const requireText = this.confirmDialog.requireText || '';
+    const input = requireText
+      ? `<label>${this.escape(this.t('type_rst_to_confirm'))}</label><input class="search" data-confirm-input placeholder="${this.escapeAttr(this.t('rst_input_placeholder'))}" autocomplete="off" />`
+      : '';
+    return `<div class="modal-backdrop"><div class="confirm-modal"><h2>${this.escape(this.confirmDialog.title)}</h2><p>${this.escape(this.confirmDialog.body)}</p>${input}<div class="actions two"><button class="primary" data-confirm-yes="1">${this.t('yes')}</button><button class="danger" data-confirm-no="1">${this.t('no')}</button></div></div></div>`;
   }
 
   runConfirmDialog(confirmed) {
     const job = this.confirmDialog;
+    if (confirmed && job?.requireText) {
+      const typed = (this.root.querySelector('[data-confirm-input]')?.value || '').trim();
+      if (typed !== job.requireText) {
+        this.toast(this.t('invalid_confirmation_code'));
+        this.render();
+        return;
+      }
+    }
     this.confirmDialog = null;
     if (confirmed && job?.type === 'reset-report') this.resetReport(job.kind);
+    else if (confirmed && job?.type === 'reset-collection') this.resetCollection(job.kind);
+    else if (confirmed && job?.type === 'reset-all-reports') this.resetAllReports();
     else this.render();
   }
 
-  showConfirm(title, body, type, kind) {
-    this.confirmDialog = { title, body, type, kind };
+  showConfirm(title, body, type, kind, options = {}) {
+    this.confirmDialog = { title, body, type, kind, ...options };
     this.render();
   }
 
@@ -969,7 +1002,7 @@ export class AllOpticsApp {
     if (el.dataset.tab) { this.recordsTab = el.dataset.tab; return this.render(); }
     if (el.dataset.openForm) { this.editingId = null; return this.navigate(el.dataset.openForm); }
     if (el.dataset.quick) return this.openQuick(el.dataset.quick);
-    if (el.dataset.language) { this.settings.language = el.dataset.language; this.settings.direction = dirForLanguage(el.dataset.language); this.persist(false); this.syncAppSettings(); return this.render(); }
+    if (el.dataset.language) { this.settings.language = el.dataset.language; this.settings.direction = dirForLanguage(el.dataset.language); this.persist(false); return this.render(); }
     if (el.dataset.managerKind) { this.selectedManager = el.dataset.managerKind; return this.navigate('manager_home'); }
     if (el.dataset.managerAdd) return this.openManagerAdd(el.dataset.managerAdd);
     if (el.dataset.export) return this.exportReport(el.dataset.export, el.dataset.title, el.dataset.body);
@@ -995,6 +1028,8 @@ export class AllOpticsApp {
     if (d.cartMinus !== undefined) return this.setCartLineReturn(Number(d.cartMinus));
     if (d.addProduct) return this.addCartProduct(d.addProduct, 1);
     if (d.action === 'clear-cart') { this.cart = []; return this.render(); }
+    if (d.action === 'reset-stock-movements') return this.askResetCollection('stockMovements', this.t('stock_movement_management'));
+    if (d.action === 'reset-all-reports') return this.askResetAllReports();
     if (d.action === 'add-barcode-sale') return this.addCartByBarcode(this.root.querySelector('#cashierBarcode, #barcodeQuick')?.value || '', 1, true);
     if (d.action === 'add-barcode-return') return this.addCartByBarcode(this.root.querySelector('#cashierBarcode, #barcodeQuick')?.value || '', 1, true);
     if (d.action === 'print-current-invoice') return this.printCurrentInvoice();
@@ -1026,7 +1061,15 @@ export class AllOpticsApp {
   handleInput(e) {
     const el = e.target;
     if (el.dataset.search === 'customers' || el.dataset.search === 'inventory') { this.search = el.value; this.scheduleRenderPreservingFocus(); }
-    if (el.dataset.search === 'global') { this.globalSearch = el.value; this.scheduleRenderPreservingFocus(); }
+    if (el.dataset.search === 'global') {
+      this.globalSearch = el.value;
+      if (this.screen === 'global_search') {
+        const box = this.root.querySelector('#globalSearchResults');
+        if (box) box.innerHTML = this.renderGlobalSearchResults();
+        return;
+      }
+      this.scheduleRenderPreservingFocus();
+    }
     if (this.screen === 'pos' && (el.id === 'barcodeQuick' || el.id === 'cashierBarcode')) this.scheduleAutoAddProduct(el);
     if (el.dataset.posLive !== undefined) {
       this.enforceSingleDiscount(el);
@@ -1135,7 +1178,7 @@ export class AllOpticsApp {
     this.homeTapTimes.push(t);
     if (this.homeTapTimes.length >= 3) {
       this.homeTapTimes = [];
-      this.toast('تحديث الصفحة');
+      this.toast(this.t('refresh_page'));
       setTimeout(() => window.location.reload(), 120);
       return true;
     }
@@ -1204,7 +1247,7 @@ export class AllOpticsApp {
     if (collectionName === 'debts') { this.selectedManager = 'debts'; return this.navigate('manager_content'); }
     if (collectionName === 'maintenance') { this.selectedManager = 'maintenance'; return this.navigate('manager_content'); }
     if (collectionName === 'notes') return this.navigate('notes_screen');
-    if (['suppliers', 'purchases'].includes(collectionName)) { this.selectedManager = collectionName; return this.navigate('manager_content'); }
+    if (collectionName === 'purchases') { this.selectedManager = collectionName; return this.navigate('manager_content'); }
     if (collectionName === 'trash') return this.navigate('trash');
     this.toast(this.collectionLabel(collectionName));
   }
@@ -1231,7 +1274,7 @@ export class AllOpticsApp {
     const win = window.open('', '_blank', 'width=420,height=720');
     if (!win) {
       this.download(`${invoice.number || 'invoice'}.html`, html, 'text/html');
-      return this.toast('تم إنشاء ملف الفاتورة كصفحة HTML لأن المتصفح منع نافذة الطباعة');
+      return this.toast(this.t('invoice_html_created'));
     }
     win.document.open();
     win.document.write(html);
@@ -1252,10 +1295,10 @@ export class AllOpticsApp {
       const line = qty * Number(item.unitPrice || 0);
       return `<tr><td>${idx + 1}</td><td><b>${esc(item.name || item.barcode || '')}</b><small>${esc(item.barcode || '')}</small></td><td>${qty}</td><td>${money(item.unitPrice)}</td><td>${money(line)}</td></tr>`;
     }).join('');
-    return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(invoice.number)}</title><style>
+    return `<!doctype html><html lang="${this.settings.language}" dir="${this.settings.direction}"><head><meta charset="utf-8"><title>${esc(invoice.number)}</title><style>
       *{box-sizing:border-box}body{font-family:Arial,Tahoma,sans-serif;margin:0;background:#f3f6fb;color:#111}.receipt{width:380px;max-width:100%;margin:14px auto;background:#fff;border:1px solid #d8e0ea;border-radius:18px;padding:18px;box-shadow:0 8px 24px rgba(15,23,42,.12)}
       h1{margin:0 0 4px;text-align:center;color:#1976d2;font-size:25px}.meta{font-size:14px;color:#52606e;line-height:1.8;border-top:1px dashed #ccd6e1;border-bottom:1px dashed #ccd6e1;margin:12px 0;padding:10px 0}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid #e5edf5;padding:8px 4px;text-align:start}th{color:#1976d2}td small{display:block;color:#6b7280;margin-top:3px}.totals{margin-top:12px;display:grid;gap:7px}.totals div{display:flex;justify-content:space-between;padding:8px 10px;background:#f7fafc;border-radius:10px}.totals .final{background:#e8f2ff;color:#1976d2;font-weight:800;font-size:18px}.thanks{text-align:center;margin-top:14px;color:#52606e;font-size:13px}@media print{body{background:#fff}.receipt{box-shadow:none;border:0;margin:0;width:100%}}
-    </style></head><body><section class="receipt"><h1>All Optics</h1><div class="meta"><div><b>رقم الفاتورة:</b> ${esc(invoice.number)}</div><div><b>التاريخ:</b> ${esc(invoice.dateTime)}</div><div><b>الزبون:</b> ${esc(invoice.customerName || 'بدون زبون')}</div></div><table><thead><tr><th>#</th><th>المنتج</th><th>الكمية</th><th>السعر</th><th>المجموع</th></tr></thead><tbody>${rows}</tbody></table><div class="totals"><div><span>السعر قبل الخصم</span><b>${money(subtotal)}</b></div><div><span>الخصم</span><b>${money(discount)}</b></div><div class="final"><span>الإجمالي</span><b>${money(total)}</b></div><div><span>المدفوع</span><b>${money(paid)}</b></div><div><span>المتبقي</span><b>${money(remaining)}</b></div></div><p class="thanks">شكراً لتعاملكم معنا</p></section></body></html>`;
+    </style></head><body><section class="receipt"><h1>All Optics</h1><div class="meta"><div><b>${this.t('invoice_number')}:</b> ${esc(invoice.number)}</div><div><b>${this.t('date')}:</b> ${esc(invoice.dateTime)}</div><div><b>${this.t('customers')}:</b> ${esc(invoice.customerName || this.t('without_customer'))}</div></div><table><thead><tr><th>#</th><th>${this.t('product')}</th><th>${this.t('quantity')}</th><th>${this.t('price')}</th><th>${this.t('total')}</th></tr></thead><tbody>${rows}</tbody></table><div class="totals"><div><span>${this.t('subtotal_before_discount')}</span><b>${money(subtotal)}</b></div><div><span>${this.t('discount')}</span><b>${money(discount)}</b></div><div class="final"><span>${this.t('total')}</span><b>${money(total)}</b></div><div><span>${this.t('paid')}</span><b>${money(paid)}</b></div><div><span>${this.t('remaining')}</span><b>${money(remaining)}</b></div></div><p class="thanks">${this.t('thank_you')}</p></section></body></html>`;
   }
 
   addCartItem(form) {
@@ -1269,12 +1312,12 @@ export class AllOpticsApp {
 
   addCartByBarcode(raw, quantity = 1, clear = false) {
     const value = String(raw || '').trim();
-    if (!value) return this.toast('اكتب الباركود أولًا');
+    if (!value) return this.toast(this.t('write_barcode_first'));
     const normalized = value.toLowerCase();
     const product = this.state.inventory.find((item) => String(item.barcode || '').trim().toLowerCase() === normalized)
       || this.state.inventory.find((item) => String(item.name || '').trim().toLowerCase() === normalized)
       || this.state.inventory.find((item) => String(item.barcode || '').toLowerCase().includes(normalized) || String(item.name || '').toLowerCase().includes(normalized));
-    if (!product) return this.toast('لم يتم العثور على المنتج');
+    if (!product) return this.toast(this.t('product_not_found'));
     this.addCartProduct(product.id, quantity);
     if (clear) {
       const input = this.root.querySelector('#cashierBarcode, #barcodeQuick');
@@ -1284,13 +1327,13 @@ export class AllOpticsApp {
 
   addCartProduct(productId, quantity = 1, unitPrice = null) {
     const product = this.state.inventory.find((item) => item.id === productId);
-    if (!product) return this.toast('لم يتم العثور على المنتج');
+    if (!product) return this.toast(this.t('product_not_found'));
     const qty = intValue(quantity) || 1;
     const price = unitPrice !== null ? Number(unitPrice || 0) : Number(product.sellPrice || 0);
     const existing = this.cart.find((item) => item.inventoryId === product.id && Number(item.unitPrice) === price);
     if (existing) existing.quantity = intValue(existing.quantity) + qty;
     else this.cart.push({ inventoryId: product.id, name: product.name, quantity: qty, unitPrice: price, discount: 0, barcode: product.barcode || '' });
-    this.toast(qty < 0 ? 'تمت إضافة مرتجع للسلة' : 'تمت إضافة المنتج للسلة');
+    this.toast(qty < 0 ? this.t('return_added_to_cart') : this.t('product_added_to_cart'));
     this.render();
   }
 
@@ -1376,7 +1419,7 @@ export class AllOpticsApp {
       this.smartPush('customers', customer);
       return customer;
     }
-    customer = { id: uid('customer'), name, phone, birthday, category, address: '', notes: 'أضيف من شاشة البيع', exams: [], pinned: false, updatedAt: nowString() };
+    customer = { id: uid('customer'), name, phone, birthday, category, address: '', notes: this.t('added_from_sale_screen'), exams: [], pinned: false, updatedAt: nowString() };
     this.state.customers.push(customer);
     this.smartPush('customers', customer);
     return customer;
@@ -1494,7 +1537,7 @@ export class AllOpticsApp {
     }
     this.state.pendingDeletes = failed;
     saveState(this.state);
-    if (!failed.length) this.toast('تمت مزامنة الحذف المعلق');
+    if (!failed.length) this.toast(this.t('pending_deletes_synced'));
   }
 
   async flushPendingSync() {
@@ -1510,7 +1553,25 @@ export class AllOpticsApp {
     }
     this.state.pendingSync = failed;
     saveState(this.state);
-    if (!failed.length) this.toast('تمت مزامنة التغييرات المحلية المعلقة');
+    if (!failed.length) this.toast(this.t('pending_changes_synced'));
+  }
+
+  async bulkDelete(collectionName, ids) {
+    const uniqueIds = [...new Set((ids || []).filter(Boolean))];
+    if (!uniqueIds.length) return 0;
+    const idSet = new Set(uniqueIds);
+    this.state[collectionName] = (this.state[collectionName] || []).filter((item) => !idSet.has(item.id));
+    this.state.pendingSync = (this.state.pendingSync || []).filter((entry) => !(entry.collectionName === collectionName && idSet.has(entry.id)));
+    this.persist(false);
+    for (const id of uniqueIds) {
+      if (this.syncStatus.connected) {
+        try { await this.smartSync.deleteOne(collectionName, id); }
+        catch (err) { this.queueDelete(collectionName, id); this.toast(err.message); }
+      } else {
+        this.queueDelete(collectionName, id);
+      }
+    }
+    return uniqueIds.length;
   }
 
   deleteItem(collectionName, id) {
@@ -1588,9 +1649,9 @@ export class AllOpticsApp {
     const trashItem = (this.state.trash || []).find((x) => x.id === id);
     if (!trashItem) return this.toast(this.t('no_results'));
     const collectionName = this.trashOriginalCollection(trashItem.kind);
-    if (!collections.includes(collectionName) || collectionName === 'trash') return this.toast('نوع السجل الأصلي غير معروف');
+    if (!collections.includes(collectionName) || collectionName === 'trash') return this.toast(this.t('unknown_original_kind'));
     const payload = this.trashPayload(trashItem);
-    if (!payload) return this.toast('بيانات العنصر المحذوف غير موجودة');
+    if (!payload) return this.toast(this.t('trash_payload_missing'));
     const restored = this.removeDeletedMarkers(payload);
     restored.id = restored.id || trashItem.originalId || id;
     restored.updatedAt = nowString();
@@ -1645,8 +1706,9 @@ export class AllOpticsApp {
     if (kind === 'expenses') return this.navigate('expenses');
     if (kind === 'notes') return this.navigate('notes_screen');
     if (kind === 'dailyClosings') return this.navigate('close_center');
-    if (['suppliers', 'purchases', 'stockMovements', 'trash'].includes(kind)) return this.navigate('manager_content');
-    this.toast('هذه الإضافة المختصرة موجودة كإدارة عرض وتصدير في هذه النسخة.');
+    if (hiddenManagerKinds.has(kind)) return this.navigate('general_management');
+    if (['purchases', 'stockMovements', 'trash'].includes(kind)) return this.navigate('manager_content');
+    this.toast(this.t('view_only_management_hint'));
   }
 
   applyCustomColor() {
@@ -1668,10 +1730,10 @@ export class AllOpticsApp {
 
   async securityResetPassword() {
     const email = this.root.querySelector('#securityEmail')?.value?.trim() || this.settings.firebaseEmail || '';
-    if (!email) return this.toast('اكتب البريد أولًا');
+    if (!email) return this.toast(this.t('write_email_first'));
     this.settings.firebaseEmail = email;
-    try { await this.smartSync.sendPasswordReset(email); this.toast('تم إرسال إعادة التعيين إلى البريد'); }
-    catch (err) { this.toast(err.message || 'تعذر إرسال البريد'); }
+    try { await this.smartSync.sendPasswordReset(email); this.toast(this.t('password_reset_sent')); }
+    catch (err) { this.toast(err.message || this.t('password_reset_failed')); }
     this.persist(false);
   }
 
@@ -1679,11 +1741,11 @@ export class AllOpticsApp {
     const current = this.root.querySelector('#currentPassword')?.value || '';
     const next = this.root.querySelector('#newPassword')?.value || '';
     const confirm = this.root.querySelector('#confirmPassword')?.value || '';
-    if (!current || !next) return this.toast('اكتب الرمز الحالي والجديد');
-    if (next !== confirm) return this.toast('تأكيد الرمز غير مطابق');
-    if (next.length < 6) return this.toast('الرمز الجديد يجب ألا يقل عن 6 خانات');
-    try { await this.smartSync.changePassword(current, next); this.toast('تم تغيير الرمز'); }
-    catch (err) { this.toast(err.message || 'تعذر تغيير الرمز'); }
+    if (!current || !next) return this.toast(this.t('write_current_new_password'));
+    if (next !== confirm) return this.toast(this.t('password_confirmation_mismatch'));
+    if (next.length < 6) return this.toast(this.t('password_min_length'));
+    try { await this.smartSync.changePassword(current, next); this.toast(this.t('password_changed')); }
+    catch (err) { this.toast(err.message || this.t('password_change_failed')); }
   }
 
   async firebaseLogin() {
@@ -1733,7 +1795,7 @@ export class AllOpticsApp {
     this.settings.firebaseEmail = this.root.querySelector('#firebaseEmail')?.value?.trim() || this.settings.firebaseEmail || '';
     this.persist(false);
     const status = getFirebaseConfigStatus();
-    this.toast(status.ok ? 'تم حفظ إعدادات Firebase' : `إعدادات ناقصة: ${status.missing.join(', ')}`);
+    this.toast(status.ok ? this.t('firebase_config_saved') : `${this.t('firebase_missing')}: ${status.missing.join(', ')}`);
     this.render();
   }
 
@@ -1750,7 +1812,7 @@ export class AllOpticsApp {
       this.readFirebaseConfigFromForm();
       this.persist(false);
       const ready = await this.smartSync.init();
-      this.toast(ready ? 'الاتصال جاهز' : this.t('firebase_disabled'));
+      this.toast(ready ? this.t('connection_ready') : this.t('firebase_disabled'));
       this.render();
     } catch (err) { this.toast(err.message); }
   }
@@ -1759,20 +1821,20 @@ export class AllOpticsApp {
     try {
       this.readFirebaseConfigFromForm();
       const email = this.root.querySelector('#firebaseEmail')?.value?.trim() || this.settings.firebaseEmail || '';
-      if (!email) return this.toast('اكتب البريد أولًا');
+      if (!email) return this.toast(this.t('write_email_first'));
       await this.smartSync.sendPasswordReset(email);
       this.settings.firebaseEmail = email;
       this.persist(false);
-      this.toast('تم إرسال إعادة التعيين إلى البريد');
+      this.toast(this.t('password_reset_sent'));
     } catch (err) { this.toast(err.message); }
   }
 
   async firebaseUploadLocal() {
     try {
-      if (!this.syncStatus.connected) return this.toast('فعّل وضع المدير أولًا');
+      if (!this.syncStatus.connected) return this.toast(this.t('enable_manager_first'));
       await this.flushPendingDeletes();
       await this.flushPendingSync();
-      this.toast('تمت مزامنة التغييرات المحلية المعلقة فقط');
+      this.toast(this.t('pending_changes_only_synced'));
     } catch (err) { this.toast(err.message); }
   }
 
@@ -1836,39 +1898,133 @@ export class AllOpticsApp {
       if (history) history.innerHTML = this.renderCalcHistory();
       input.focus({ preventScroll: true });
     } catch {
-      result.textContent = 'خطأ';
+      result.textContent = this.t('error');
     }
   }
 
   renderCalcHistory() {
     return (this.calcHistory || []).length
       ? this.calcHistory.slice(0, 12).map((item) => `<div class="calc-history-line"><span>${this.escape(item.expression)}</span><b>${this.escape(item.result)}</b></div>`).join('')
-      : '<div class="hint">تظهر العمليات هنا وتحفظ محليًا.</div>';
+      : `<div class="hint">${this.t('calculator_history_hint')}</div>`;
   }
 
   openReportManager(kind) {
     const map = { customers: 'customers', inventory: 'inventory', maintenance: 'maintenance', debts: 'debts', invoices: 'invoices', sales: 'invoices', expenses: 'expenses', returns: 'returns', stock_movements: 'stockMovements', profit: 'invoices', profit_raw: 'invoices' };
     this.selectedManager = map[kind] || 'customers';
+    if (hiddenManagerKinds.has(this.selectedManager)) this.selectedManager = 'customers';
     this.navigate('manager_home');
   }
 
-  askResetReport(kind) {
-    this.showConfirm('تأكيد التصفير', `سيتم تصفير بيانات قسم: ${this.reportTitleByKind(kind)} فقط. هل تريد المتابعة؟`, 'reset-report', kind);
+  itemDateText(item) {
+    return item?.dateTime || item?.date || item?.updatedAt || item?.createdAt || item?.createdAtText || '';
   }
 
-  resetReport(kind) {
-    const map = { customers: 'customers', inventory: 'inventory', maintenance: 'maintenance', debts: 'debts', invoices: 'invoices', sales: 'invoices', expenses: 'expenses', returns: 'returns', stock_movements: 'stockMovements' };
-    const collectionName = map[kind];
-    if (!collectionName) return this.toast('هذا التقرير لا يملك تصفير مباشر');
-    this.state[collectionName] = [];
-    if (kind === 'sales') this.state.invoices = [];
-    this.persist(false);
-    this.toast('تم التصفير');
+  itemMatchesReportFilter(item) {
+    const hasFilter = Boolean(this.dateFilter.from || this.dateFilter.to);
+    if (!hasFilter) return true;
+    const dateText = this.itemDateText(item);
+    if (!dateText) return false;
+    return dateInRange(dateText, this.dateFilter.from, this.dateFilter.to);
+  }
+
+  reportResetPlan(kind) {
+    if (kind === 'profit_raw') return [{ collectionName: 'invoices', title: this.t('invoice_reports') }];
+    if (kind === 'profit') return [
+      { collectionName: 'invoices', title: this.t('invoice_reports') },
+      { collectionName: 'expenses', title: this.t('expense_reports') },
+    ];
+    const collectionName = reportResetCollections[kind];
+    return collectionName ? [{ collectionName, title: this.reportTitleByKind(kind) }] : [];
+  }
+
+  reportItemsForKind(kind) {
+    return this.reportResetPlan(kind).flatMap((part) => (this.state[part.collectionName] || [])
+      .filter((item) => this.itemMatchesReportFilter(item))
+      .map((item) => ({ ...item, _resetCollectionName: part.collectionName })));
+  }
+
+  reportScopeText() {
+    if (this.dateFilter.from && this.dateFilter.to) return `${this.t('from_date')} ${this.dateFilter.from} - ${this.t('to_date')} ${this.dateFilter.to}`;
+    if (this.dateFilter.from) return `${this.t('from_date')} ${this.dateFilter.from}`;
+    if (this.dateFilter.to) return `${this.t('to_date')} ${this.dateFilter.to}`;
+    return this.t('all_dates');
+  }
+
+  askResetReport(kind) {
+    const plan = this.reportResetPlan(kind);
+    if (!plan.length) return this.toast(this.t('reset_not_available'));
+    const items = this.reportItemsForKind(kind);
+    const details = plan.map((part) => {
+      const count = items.filter((item) => item._resetCollectionName === part.collectionName).length;
+      return `${part.title}: ${count}`;
+    }).join('\n');
+    this.showConfirm(this.t('confirm_reset'), `${this.t('confirm_reset_body')} ${this.reportTitleByKind(kind)}\n${this.t('scope')}: ${this.reportScopeText()}\n${details}\n${this.t('items')}: ${items.length}`, 'reset-report', kind);
+  }
+
+  async resetReport(kind) {
+    const plan = this.reportResetPlan(kind);
+    if (!plan.length) return this.toast(this.t('reset_not_available'));
+    const items = this.reportItemsForKind(kind);
+    if (!items.length) return this.toast(this.t('no_results'));
+    let count = 0;
+    for (const part of plan) {
+      const ids = items.filter((item) => item._resetCollectionName === part.collectionName).map((item) => item.id).filter(Boolean);
+      count += await this.bulkDelete(part.collectionName, ids);
+    }
+    this.toast(`${this.t('reset_done')}: ${count}`);
+    this.render();
+  }
+
+  askResetCollection(collectionName, title = '') {
+    const items = this.state[collectionName] || [];
+    this.showConfirm(this.t('confirm_reset'), `${this.t('confirm_reset_body')} ${title || this.collectionLabel(collectionName)}
+${this.t('scope')}: ${this.t('all_dates')}
+${this.t('items')}: ${items.length}`, 'reset-collection', collectionName);
+  }
+
+  async resetCollection(collectionName) {
+    const items = this.state[collectionName] || [];
+    if (!items.length) return this.toast(this.t('no_results'));
+    await this.bulkDelete(collectionName, items.map((item) => item.id).filter(Boolean));
+    this.toast(`${this.t('reset_done')}: ${items.length}`);
+    this.render();
+  }
+
+  resetAllReportCollections() {
+    return [
+      { collectionName: 'customers', title: this.t('customer_reports') },
+      { collectionName: 'inventory', title: this.t('inventory_reports') },
+      { collectionName: 'maintenance', title: this.t('maintenance_reports') },
+      { collectionName: 'debts', title: this.t('debt_reports') },
+      { collectionName: 'invoices', title: this.t('invoice_reports') },
+      { collectionName: 'expenses', title: this.t('expense_reports') },
+      { collectionName: 'returns', title: this.t('return_reports') },
+      { collectionName: 'stockMovements', title: this.t('stock_movement_management') },
+    ];
+  }
+
+  askResetAllReports() {
+    const parts = this.resetAllReportCollections().map((part) => {
+      const count = (this.state[part.collectionName] || []).filter((item) => this.itemMatchesReportFilter(item)).length;
+      return { ...part, count };
+    });
+    const total = parts.reduce((sum, part) => sum + part.count, 0);
+    const details = parts.map((part) => `${part.title}: ${part.count}`).join('\n');
+    this.showConfirm(this.t('confirm_reset_all_reports'), `${this.t('confirm_reset_all_reports_body')}\n${this.t('scope')}: ${this.reportScopeText()}\n${details}\n${this.t('items')}: ${total}`, 'reset-all-reports', '', { requireText: 'RST' });
+  }
+
+  async resetAllReports() {
+    let count = 0;
+    for (const part of this.resetAllReportCollections()) {
+      const ids = (this.state[part.collectionName] || []).filter((item) => this.itemMatchesReportFilter(item)).map((item) => item.id).filter(Boolean);
+      count += await this.bulkDelete(part.collectionName, ids);
+    }
+    this.toast(`${this.t('reset_done')}: ${count}`);
     this.render();
   }
 
   reportTitleByKind(kind) {
-    const map = { customers: this.t('customer_reports'), inventory: this.t('inventory_reports'), maintenance: this.t('maintenance_reports'), debts: this.t('debt_reports'), invoices: this.t('invoice_reports'), sales: this.t('sales_reports'), expenses: this.t('expense_reports'), returns: this.t('return_reports'), stock_movements: this.t('stock_movement_management') };
+    const map = { customers: this.t('customer_reports'), inventory: this.t('inventory_reports'), maintenance: this.t('maintenance_reports'), debts: this.t('debt_reports'), invoices: this.t('invoice_reports'), sales: this.t('sales_reports'), profit_raw: this.t('profit_raw_report'), profit: this.t('profit_normal_report'), expenses: this.t('expense_reports'), returns: this.t('return_reports'), stock_movements: this.t('stock_movement_management') };
     return map[kind] || kind;
   }
 
@@ -1914,11 +2070,18 @@ export class AllOpticsApp {
   reportText(kind) {
     const from = this.dateFilter.from;
     const to = this.dateFilter.to;
-    const customers = this.state.customers;
-    const inventory = this.state.inventory;
-    const invoices = this.state.invoices.filter((i) => dateInRange(i.dateTime, from, to));
-    const expenses = this.state.expenses.filter((i) => dateInRange(i.date, from, to));
-    const returns = this.state.returns.filter((i) => dateInRange(i.dateTime, from, to));
+    const customers = this.state.customers.filter((i) => this.itemMatchesReportFilter(i));
+    const inventory = this.state.inventory.filter((i) => this.itemMatchesReportFilter(i));
+    const maintenance = this.state.maintenance.filter((i) => this.itemMatchesReportFilter(i));
+    const debts = this.state.debts.filter((i) => this.itemMatchesReportFilter(i));
+    const invoices = this.state.invoices.filter((i) => this.itemMatchesReportFilter(i));
+    const expenses = this.state.expenses.filter((i) => this.itemMatchesReportFilter(i));
+    const returns = this.state.returns.filter((i) => this.itemMatchesReportFilter(i));
+    const stockMovements = this.state.stockMovements.filter((i) => this.itemMatchesReportFilter(i));
+    const purchases = this.state.purchases.filter((i) => this.itemMatchesReportFilter(i));
+    const dailyClosings = this.state.dailyClosings.filter((i) => this.itemMatchesReportFilter(i));
+    const notes = this.state.notes.filter((i) => this.itemMatchesReportFilter(i));
+    const trash = this.state.trash.filter((i) => this.itemMatchesReportFilter(i));
     const salesTotal = invoices.reduce((s, i) => s + invoiceTotal(i), 0);
     const cost = invoices.reduce((sum, inv) => sum + (inv.items || []).reduce((s, item) => {
       const p = inventory.find((x) => x.id === item.inventoryId);
@@ -1945,8 +2108,24 @@ export class AllOpticsApp {
     return lines[kind] || Object.values(lines).join('\n\n');
   }
 
+  invoiceText(inv) {
+    const lines = [
+      `${this.t('invoices')}: ${inv.number || ''}`,
+      `${this.t('customers')}: ${inv.customerName || this.t('without_customer')}`,
+      `${this.t('from_date')}: ${inv.dateTime || ''}`,
+      `${this.t('total')}: ${money(invoiceTotal(inv))}`,
+      `${this.t('discount')}: ${money(inv.discount || 0)}`,
+      `${this.t('paid')}: ${money(inv.paid || 0)}`,
+      `${this.t('remaining')}: ${money(invoiceRemaining(inv))}`,
+      '',
+      `${this.t('items')}:`,
+      ...((inv.items || []).map((item, index) => `${index + 1}. ${item.name || item.barcode || ''} | ${this.t('quantity')}: ${item.quantity || 0} | ${this.t('price')}: ${money(item.unitPrice || 0)} | ${this.t('total')}: ${money(Number(item.quantity || 0) * Number(item.unitPrice || 0))}`)),
+    ];
+    return lines.join('\n');
+  }
+
   invoiceCard(inv) {
-    return this.card(`<h2>${this.escape(inv.number)}</h2><p>${this.t('customers')}: ${this.escape(inv.customerName || this.t('without_customer'))}</p><p>${inv.dateTime}</p><p>${this.t('total')}: ${money(invoiceTotal(inv))}</p><p>${this.t('remaining')}: ${money(invoiceRemaining(inv))}</p>`);
+    return this.card(`<h2>${this.escape(inv.number)}</h2><p>${this.t('customers')}: ${this.escape(inv.customerName || this.t('without_customer'))}</p><p>${this.escape(inv.dateTime || '')}</p><p>${this.t('total')}: ${money(invoiceTotal(inv))}</p><p>${this.t('remaining')}: ${money(invoiceRemaining(inv))}</p>${this.exportButtons(inv.number || this.t('invoices'), this.invoiceText(inv))}<div class="actions"><button class="danger" data-delete-collection="invoices" data-delete-item="${this.escapeAttr(inv.id)}">🗑️ ${this.t('delete')}</button></div>`);
   }
 
   genericCard(name, item) {
@@ -1975,7 +2154,7 @@ export class AllOpticsApp {
   }
   managerDesc(kind) {
     const map = { customers: 'customer_management_desc', inventory: 'inventory_management_desc', debts: 'debt_management_desc', maintenance: 'maintenance_management_desc', invoices: 'invoice_management_desc', expenses: 'expense_management_desc', returns: 'return_management_desc', stockMovements: 'stock_movements_desc', trash: 'trash_desc' };
-    const fallback = { suppliers: 'عرض وحذف الموردين المتزامنين', purchases: 'عرض وحذف المشتريات المتزامنة', dailyClosings: 'عرض وحذف الإغلاقات المحفوظة', notes: 'عرض وحذف الملاحظات' };
+    const fallback = { suppliers: this.t('supplier_management_desc'), purchases: this.t('purchase_management_desc'), dailyClosings: this.t('daily_closings_management_desc'), notes: this.t('notes_management_desc') };
     return map[kind] ? this.t(map[kind]) : (fallback[kind] || this.t('general_management_desc'));
   }
   managerAddTitle(kind) {
@@ -2008,7 +2187,13 @@ export class AllOpticsApp {
   }
   quickTitle(key) { return ({ inventory_form: this.t('add_inventory'), customer_form: this.t('add_customer'), debt_form: this.t('add_debt'), maintenance_form: this.t('add_maintenance'), notes_screen: this.t('app_notes'), calculator: this.t('calculator'), invoices: this.t('invoices'), general_management: this.t('general_management') })[key] || key; }
   quickIcon(key) { return ({ inventory_form: '▣', customer_form: '👤', debt_form: '💰', maintenance_form: '🛠️', notes_screen: '📝', calculator: '🧮', invoices: '📑', general_management: '⚙️' })[key] || '▣'; }
-  collectionLabel(name) { return ({ customers: this.t('customers'), inventory: this.t('inventory'), debts: this.t('debts'), maintenance: this.t('maintenance'), suppliers: 'الموردين', invoices: this.t('invoices'), returns: this.t('returns'), stockMovements: this.t('stock_movements'), purchases: this.t('purchases'), expenses: this.t('expenses'), dailyClosings: this.t('closing'), trash: this.t('trash'), notes: this.t('app_notes') })[name] || name; }
+  fieldLabel(key) {
+    const map = {
+      id: 'number', name: 'name', customerName: 'customers', productName: 'product_name', title: 'note_title', number: 'number', invoiceNumber: 'invoice_number', phone: 'phone', address: 'address', notes: 'notes', note: 'notes', date: 'date', dateTime: 'date', type: 'type', kind: 'type', amount: 'amount', total: 'total', paid: 'paid', remaining: 'remaining', quantity: 'quantity', quantityBefore: 'before', quantityChange: 'change', quantityAfter: 'after', movementType: 'type', barcode: 'barcode', company: 'company', location: 'location', buyPrice: 'buy_price', sellPrice: 'sell_price', category: 'category', birthday: 'birthday', problem: 'details', createdAt: 'date', updatedAt: 'date', deletedAt: 'date', originalId: 'number', payload: 'details'
+    };
+    return map[key] ? this.t(map[key]) : key;
+  }
+  collectionLabel(name) { return ({ customers: this.t('customers'), inventory: this.t('inventory'), debts: this.t('debts'), maintenance: this.t('maintenance'), suppliers: this.t('supplier_management'), invoices: this.t('invoices'), returns: this.t('returns'), stockMovements: this.t('stock_movements'), purchases: this.t('purchases'), expenses: this.t('expenses'), dailyClosings: this.t('closing'), trash: this.t('trash'), notes: this.t('app_notes') })[name] || name; }
   reportIcon(kind) { return ({ customers: '👥', inventory: '📦', maintenance: '🛠️', debts: '💰', invoices: '📑', sales: '🧾', profit_raw: '📈', profit: '📊', expenses: '💸', returns: '↩️', stock_movements: '🔁' })[kind] || '▤'; }
 
   card(inner) { return `<section class="card">${inner}</section>`; }
